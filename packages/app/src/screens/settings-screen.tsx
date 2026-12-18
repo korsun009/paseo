@@ -103,6 +103,7 @@ import {
 } from "@/desktop/updates/desktop-updates";
 import { buildBugReportUrl } from "@/utils/bug-report";
 import { formatNightlyBuildDetails, resolveAppVersion } from "@/utils/app-version";
+import { installedVersionLabel } from "@/utils/installed-version";
 import { openChangelog } from "@/changelog";
 import { useAppDiagnosticStore } from "@/diagnostics/store";
 import { settingsStyles } from "@/styles/settings";
@@ -1502,8 +1503,7 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
   const [playbackTestResult, setPlaybackTestResult] = useState<string | null>(null);
   const isDesktopApp = isElectronRuntime();
   const hardwareKeyboardPresent = useHardwareKeyboardPresent();
-  const appVersion = resolveAppVersion();
-  const appVersionText = formatVersionWithPrefix(appVersion);
+  const appVersionText = installedVersionLabel();
   const nightlyBuildDetails = formatNightlyBuildDetails();
   const isCompactLayout = useIsCompactFormFactor();
   const insets = useSafeAreaInsets();
