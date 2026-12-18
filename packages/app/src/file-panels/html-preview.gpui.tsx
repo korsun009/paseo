@@ -18,7 +18,14 @@ const codeBlockStyles = (theme: Theme) => ({
   },
 });
 
-export function FileHtmlPreview({ html, testID }: { html: string; testID?: string }) {
+export function FileHtmlPreview({
+  html,
+  testID,
+}: {
+  html: string;
+  testID?: string;
+  trusted?: boolean;
+}) {
   return (
     <ScrollView testID={testID}>
       <Text style={styles.notice}>HTML rendering is not available in GPUI. Showing source.</Text>

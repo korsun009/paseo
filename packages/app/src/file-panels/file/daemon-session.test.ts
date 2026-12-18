@@ -22,6 +22,23 @@ function makeMinimalPng(width: number, height: number): Uint8Array {
 }
 
 describe("createDaemonFileSession conditional file cache", () => {
+  it("sends the preview budget to the daemon before transferring a file", async () => {
+    const seen: number[] = [];
+    const client = {
+      async readFile(_cwd: string, _path: string, _requestId?: string, maxBytes?: number) {
+        if (maxBytes !== undefined) seen.push(maxBytes);
+        throw new Error("File is too large to display");
+      },
+    } as unknown as DaemonClient;
+    const session = createDaemonFileSession(client, {
+      workspaceFileEditing: true,
+      fileByteWrites: true,
+    });
+    const handle = new FileHandle(session, { cwd: "/repo", path: "page.html" }, "/repo/page.html");
+    await expect(handle.file.readPreviewBytes(1024)).rejects.toThrow("too large");
+    expect(seen).toEqual([1024]);
+    handle.dispose();
+  });
   it("reuses cached local image bytes on notModified when ImagePanel remounts after disposal", async () => {
     const storageData = new Map<string, string>();
     const storage: WorkspaceFileCacheStorage = {

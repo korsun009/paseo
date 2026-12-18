@@ -1,7 +1,9 @@
 import { useMemo } from "react";
 import { StyleSheet } from "react-native-unistyles";
 import { WebView } from "react-native-webview";
-import { withPreviewCsp } from "./html-preview-csp";
+import { Text } from "react-native";
+import { useTranslation } from "react-i18next";
+import { previewDocument, type HtmlPreviewProps } from "./static-html";
 import { useHtmlPreviewNavigationGuard } from "./html-preview-navigation";
 
 // A preview is a viewer, not a browser. Only the document Paseo hands the WebView
@@ -32,13 +34,20 @@ const ORIGIN_WHITELIST = ["*"];
 // would arrive with no injected policy and a clean slate to egress from.
 const BASE_URL = "about:blank";
 
-export function FileHtmlPreview({ html, testID }: { html: string; testID?: string }) {
-  const document = useMemo(() => withPreviewCsp(html), [html]);
+export function FileHtmlPreview({ html, testID, trusted = false }: HtmlPreviewProps) {
+  const { t } = useTranslation();
+  const document = useMemo(() => previewDocument(html, trusted), [html, trusted]);
   const source = useMemo(() => ({ html: document, baseUrl: BASE_URL }), [document]);
   const allowOnlyInitialDocument = useHtmlPreviewNavigationGuard(document);
+  if (!document) return <Text>{t("panels.file.tooLargeToDisplay")}</Text>;
 
   return (
     <WebView
+      key={trusted ? "interactive" : "static"}
+      javaScriptEnabled={trusted}
+      allowFileAccess={false}
+      allowFileAccessFromFileURLs={false}
+      allowUniversalAccessFromFileURLs={false}
       testID={testID}
       style={styles.webview}
       source={source}

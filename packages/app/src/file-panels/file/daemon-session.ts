@@ -227,7 +227,11 @@ export function createDaemonFileSession(
         },
       };
     },
-    async read(target) {
+    async read(target, maxBytes) {
+      // The stat may already be obsolete. Enforce the budget at both ends of
+      // the transfer; don't adopt or populate an editor cache for a preview.
+      if (maxBytes !== undefined)
+        return client.readFile(target.cwd, target.path, undefined, maxBytes, 120_000);
       const cacheTarget = serverId ? { serverId, cwd: target.cwd, path: target.path } : null;
       const { file, fromCache } = await readCachedOrRemoteFile({
         client,

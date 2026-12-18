@@ -43,7 +43,7 @@ export interface FileSession {
     target: FileTarget,
     onObservation: (observation: FileObservation) => void,
   ): Promise<{ initial: FileObservation; unsubscribe(): void }>;
-  read(target: FileTarget): Promise<FileContents>;
+  read(target: FileTarget, maxBytes?: number): Promise<FileContents>;
   write(input: {
     target: FileTarget;
     content: string | Uint8Array;
@@ -82,7 +82,7 @@ interface Version {
  * program that removes the file and writes it back does not look like one.
  */
 export class FileHandle {
-  readonly file: PluginFile;
+  readonly file: PluginFile & { readPreviewBytes(maxBytes: number): Promise<Uint8Array> };
   private readonly listeners = new Set<() => void>();
   private readonly watchers = new Set<(event: PluginFileEvent) => void>();
   private snapshot: FileHandleSnapshot = { status: "loading" };
@@ -127,6 +127,15 @@ export class FileHandle {
       },
       readText: () => this.readText(),
       readBytes: () => this.readBytes(),
+      // A late preview must never advance the editor's compare-and-swap base.
+      readPreviewBytes: async (maxBytes) => {
+        this.assertOpen();
+        await this.writes;
+        this.assertOpen();
+        const contents = await this.session.read(this.target, maxBytes);
+        this.assertOpen();
+        return contents.bytes;
+      },
       url: () => this.url(),
       writeText: (text, options) => this.writeText(text, options),
       writeBytes: (bytes, options) => this.write(bytes, options),

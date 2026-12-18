@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { filePanelCatalog } from "./catalog";
+import { mediaType } from "./media-type";
+import { previewRows } from "./data-rows";
 import { resolveFilePanel, type FilePanelCandidate, type FilePanelFile } from "./resolve";
 
 const builtins = filePanelCatalog([]);
@@ -25,6 +27,42 @@ function panelId(file: FilePanelFile, candidates: readonly FilePanelCandidate[] 
 }
 
 describe("built-in file panels", () => {
+  it("checks PDF MIME and magic bytes before enabling the browser viewer", () => {
+    const bytes = new TextEncoder().encode("%PDF-1.7");
+    expect(mediaType("pdf", bytes, "application/pdf")).toBe("application/pdf");
+    expect(mediaType("pdf", bytes, "text/html")).toBeNull();
+    expect(mediaType("pdf", new TextEncoder().encode("<html>"), "application/pdf")).toBeNull();
+    expect(mediaType("mp4", bytes, "video/mp4")).toBeNull();
+    expect(mediaType("mp3", new TextEncoder().encode("ID3"), "audio/mpeg")).toBe("audio/mpeg");
+  });
+
+  it("treats formulas, quoted line breaks and escaped quotes as text", () => {
+    expect(previewRows('a,"b\nc"\r\n=1+1,"say ""hi"""', "csv")?.rows).toEqual([
+      ["a", "b\nc"],
+      ["=1+1", 'say "hi"'],
+    ]);
+    expect(previewRows('"unclosed', "csv")).toBeNull();
+    expect(previewRows('{"a":1}\n{"b":2}', "jsonl")?.rows).toHaveLength(2);
+    expect(previewRows("x\n".repeat(5100), "csv")?.truncated).toBe(true);
+  });
+
+  it("only offers document and media panels for matching binary files", () => {
+    for (const extension of ["PDF", "mp3", "mp4", "ogg", "webm", "wav"]) {
+      expect(panelId({ path: "asset." + extension, kind: "binary" })).toBe("builtin:media");
+      expect(panelId(textFile("asset." + extension))).toBe("builtin:source");
+    }
+    expect(panelId(textFile("records.csv"))).toBe("builtin:data");
+    for (const extension of ["zip", "docx", "XLSX", "pptx", "7z"]) {
+      expect(panelId({ path: "report." + extension, kind: "binary" })).toBe("builtin:archive");
+      expect(panelId(textFile("report." + extension))).toBe("builtin:source");
+    }
+    expect(panelId(textFile("flow.mmd"))).toBe("builtin:mermaid");
+    expect(panelId(textFile("part.stl"))).toBe("builtin:mesh");
+    expect(panelId(textFile("part.gltf"))).toBe("builtin:mesh");
+    expect(panelId({ path: "part.glb", kind: "binary" })).toBe("builtin:mesh");
+    expect(panelId(textFile("part.glb"))).toBe("builtin:source");
+    expect(panelId(textFile("flow.mermaid"))).toBe("builtin:mermaid");
+  });
   it("opens each rendered extension with its panel alone, never with Source beside it", () => {
     expect(candidateIds(textFile("README.md"))).toEqual(["builtin:markdown"]);
     expect(candidateIds(textFile("plan.html"))).toEqual(["builtin:html"]);
@@ -64,7 +102,8 @@ describe("built-in file panels", () => {
   });
 
   it("has no Source for files that are not text", () => {
-    expect(candidateIds({ path: "archive.zip", kind: "binary" })).toEqual([]);
+    expect(candidateIds({ path: "archive.zip", kind: "binary" })).toEqual(["builtin:archive"]);
+    expect(candidateIds({ path: "unknown.bin", kind: "binary" })).toEqual([]);
   });
 
   it.each(["png", "jpg", "jpeg", "gif", "webp", "svg"])(

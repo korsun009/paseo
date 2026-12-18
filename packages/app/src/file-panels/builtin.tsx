@@ -5,7 +5,12 @@ import { ScrollView, Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { ZoomableImage } from "@/components/zoomable-viewport/image";
 import { useSessionStore } from "@/stores/session-store";
-import { FileHtmlPreview } from "./html-preview";
+import { useTranslation } from "react-i18next";
+import { MeshPanel } from "./mesh";
+import { ArchivePanel } from "./archive";
+import { HtmlPanel } from "./html-panel";
+import { MediaPanel } from "./media-panel";
+import { DataPreview } from "./data-preview";
 import { FilePanelLoading } from "./loading";
 import { FileMarkdownPreview } from "./markdown-preview";
 import { TextFilePanel, type TextFilePreviewProps } from "./source/panel";
@@ -21,9 +26,22 @@ function MarkdownPanel(props: BuiltinFilePanelProps) {
   return <TextFilePanel {...props} preview={MarkdownPreview} />;
 }
 
-/** HTML: the text file panel with the sandboxed page as its Preview. */
-function HtmlPanel(props: BuiltinFilePanelProps) {
-  return <TextFilePanel {...props} preview={HtmlPreview} />;
+function MermaidPanel(props: BuiltinFilePanelProps) {
+  return <TextFilePanel {...props} preview={DiagramPreview} />;
+}
+
+// Route through the same sandbox and fullscreen controls as chat diagrams.
+// Never let diagram text close the fence and introduce Markdown image requests.
+function DiagramPreview(props: TextFilePreviewProps) {
+  const { t } = useTranslation();
+  if (props.text.length > 100_000 || /(?:^|[\r\n])\s*`{3,}/u.test(props.text)) {
+    return <FilePanelError message={t("panels.file.artifacts.sourceHint")} />;
+  }
+  return <MarkdownPreview {...props} text={"```mermaid\n" + props.text + "\n```"} />;
+}
+
+function DataPanel(props: BuiltinFilePanelProps) {
+  return <TextFilePanel {...props} preview={DataPreview} />;
 }
 
 /** Shows Loading until the rendered Markdown has laid out once; later edits keep the content. */
@@ -50,15 +68,6 @@ function MarkdownPreview({ text, params, workspaceId, host }: TextFilePreviewPro
   );
 }
 
-/** The page owns its scrolling, so there is no ScrollView around it. */
-function HtmlPreview({ text }: TextFilePreviewProps) {
-  return (
-    <View style={styles.container}>
-      <FileHtmlPreview html={text} testID="file-html-preview" />
-    </View>
-  );
-}
-
 function ImagePanel({ file }: BuiltinFilePanelProps) {
   const url = useFileUrl(file);
   if (url.status === "loading") return <FilePanelLoading />;
@@ -75,6 +84,11 @@ function FilePanelError({ message }: { message: string }) {
 }
 
 const components = {
+  "builtin:mesh": MeshPanel,
+  "builtin:archive": ArchivePanel,
+  "builtin:mermaid": MermaidPanel,
+  "builtin:media": MediaPanel,
+  "builtin:data": DataPanel,
   "builtin:markdown": MarkdownPanel,
   "builtin:html": HtmlPanel,
   "builtin:image": ImagePanel,

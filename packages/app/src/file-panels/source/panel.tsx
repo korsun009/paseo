@@ -59,6 +59,7 @@ export interface TextFilePreviewProps {
 }
 
 type TextFilePanelProps = BuiltinFilePanelProps & {
+  initialView?: TextFileView;
   /** The panel's Preview; with one, the toolbar switches between Preview and Source. */
   preview?: ComponentType<TextFilePreviewProps>;
 };
@@ -86,9 +87,10 @@ export function TextFilePanel(props: TextFilePanelProps) {
 function useTextFileView(
   params: PluginFilePanelParams,
   revision: number,
+  initialView: TextFileView = "preview",
 ): [TextFileView, (view: TextFileView) => void] {
   const lineTarget = params.lineStart ? revision : null;
-  const [view, setView] = useState<TextFileView>(lineTarget === null ? "preview" : "source");
+  const [view, setView] = useState<TextFileView>(lineTarget === null ? initialView : "source");
   const [shownLineTarget, setShownLineTarget] = useState(lineTarget);
   if (lineTarget !== null && lineTarget !== shownLineTarget) {
     setShownLineTarget(lineTarget);
@@ -108,6 +110,7 @@ function TooLargeTextFile({ size }: { size: number }) {
 }
 
 function ReadonlyTextFile({
+  initialView,
   file,
   params,
   revision,
@@ -118,7 +121,7 @@ function ReadonlyTextFile({
 }: TextFilePanelProps & { presentation: "highlighted" | "plain" }) {
   const text = useFileText(file);
   const { t } = useTranslation();
-  const [view, setView] = useTextFileView(params, revision);
+  const [view, setView] = useTextFileView(params, revision, initialView);
   const sourceLocation = useMemo(
     () => ({ path: params.path, lineStart: params.lineStart, lineEnd: params.lineEnd }),
     [params.lineEnd, params.lineStart, params.path],
@@ -164,6 +167,7 @@ function ReadonlyTextFile({
 }
 
 function EditableTextFile({
+  initialView,
   file,
   tab,
   params,
@@ -175,7 +179,7 @@ function EditableTextFile({
   const { settings } = useAppSettings();
   const { t } = useTranslation();
   const [model] = useState(() => new FileEditorModel({ file }));
-  const [view, setView] = useTextFileView(params, revision);
+  const [view, setView] = useTextFileView(params, revision, initialView);
   const [cursor, setCursor] = useState({ line: 1, column: 1 });
   const [vimMode, setVimMode] = useState<string | null>(settings.vimKeybindings ? "NORMAL" : null);
   const snapshot = useSyncExternalStore(model.subscribe, model.getSnapshot, model.getSnapshot);

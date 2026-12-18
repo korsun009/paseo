@@ -23,6 +23,15 @@ function settle(): Promise<void> {
 }
 
 describe("FileHandle", () => {
+  it("does not adopt a preview read as the editor's expected version", async () => {
+    const { session, file } = await openFile();
+    await file.readText();
+    session.put("notes.md", "external");
+    expect(new TextDecoder().decode(await file.readPreviewBytes(1024))).toBe("external");
+    await expect(file.writeText("stale draft")).rejects.toBeInstanceOf(PluginFileConflictError);
+    expect(session.text("notes.md")).toBe("external");
+  });
+
   it("describes the file from its stat before anything reads it", async () => {
     const { handle, file } = await openFile("# Notes\n");
 

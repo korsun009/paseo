@@ -4,6 +4,11 @@ import type { FilePanel } from "../panels";
 import { parseFilePanelSelectorKey } from "../resolve";
 
 const BUILTIN_PRESENTATION = {
+  "builtin:mesh": { title: "mesh", icon: "FileCode" },
+  "builtin:archive": { title: "archive", icon: "FileText" },
+  "builtin:mermaid": { title: "mermaid", icon: "FileCode" },
+  "builtin:media": { title: "media", icon: "FileText" },
+  "builtin:data": { title: "data", icon: "FileText" },
   "builtin:markdown": { title: "markdown", icon: "FileText" },
   "builtin:html": { title: "html", icon: "FileCode" },
   "builtin:image": { title: "image", icon: "Image" },
