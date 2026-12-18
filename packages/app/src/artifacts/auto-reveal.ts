@@ -9,6 +9,7 @@ interface ProjectedRow {
 }
 
 interface Observation {
+  compact?: boolean;
   eligible: boolean;
   isActive: boolean;
   turnId: string | null;
@@ -50,8 +51,15 @@ function primaryArtifact(input: Observation, turnId: string): Artifact | null {
       if (row.turnId !== turnId) return result;
       if (!row.artifacts?.length) continue;
       const file = row.artifacts[0]!;
-      if (result || row.artifacts.length !== 1 || file.inline || !file.sourceId) return null;
-      if (!(file.image ? /\.(png|jpe?g|gif|webp)$/i : /\.html?$/i).test(file.path)) return null;
+      if (result || row.artifacts.length !== 1 || !file.sourceId) return null;
+      if (input.compact) {
+        // Images are already visible. A snapshot expands in place, without a new disk read.
+        if (file.image || !file.html || (!file.inline && !/\.html?$/i.test(file.path))) return null;
+      } else if (
+        file.inline ||
+        !(file.image ? /\.(png|jpe?g|gif|webp)$/i : /\.html?$/i).test(file.path)
+      )
+        return null;
       result = file;
     }
   }
@@ -88,8 +96,10 @@ export function createArtifactAutoReveal() {
     previousTurn = (input.head.at(-1) ?? input.tail.at(-1))?.turnId;
     if (!completed || completed !== previousTurn) return null;
     const file = primaryArtifact(input, completed);
-    if (!file || offered.has(file.path)) return null;
-    offered.add(file.path);
+    if (!file) return null;
+    const key = file.inline ? JSON.stringify([file.path, file.sourceId]) : file.path;
+    if (offered.has(key)) return null;
+    offered.add(key);
     return file;
   };
 }

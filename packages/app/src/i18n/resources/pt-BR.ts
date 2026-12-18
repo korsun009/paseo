@@ -811,6 +811,20 @@ export const ptBR: TranslationResources = {
         selectorLoading: "Aguarde o carregamento da página terminar",
         selectorFailed: "Não foi possível iniciar o seletor de elemento",
       },
+      native: {
+        open: "Visualizar",
+        hint: "Insira um endereço HTTPS sem parâmetros. A prévia omite scripts, formulários de login e imagens.",
+        failed:
+          "Prévia indisponível. Adicione uma nota ou tente um link HTML direto sem redirecionamentos.",
+        manual: "Adicionar uma nota à página",
+        tap: "Toque em um elemento da prévia.",
+        review:
+          "Revise a seleção filtrada e a captura anexada antes de adicioná-las ao rascunho do chat.",
+        noCapture: "Nenhuma captura anexada.",
+        edit: "Editar nota",
+        screenshot: "Captura da prévia filtrada",
+        removeScreenshot: "Remover captura",
+      },
       annotate: {
         addScreenshot: "Adicionar captura",
         removeScreenshot: "Continuar sem captura",
@@ -2618,6 +2632,17 @@ export const ptBR: TranslationResources = {
       creatingAgent: "Criando agente",
     },
     file: {
+      pdf: {
+        previous: "Página anterior",
+        next: "Próxima página",
+        unavailable:
+          "Não foi possível exibir este PDF. Ele pode estar danificado, protegido ou ser muito grande.",
+        stale: "Não foi possível atualizar. Exibindo a visualização anterior.",
+      },
+      media: {
+        playbackHint: "Se a reprodução falhar, baixe o arquivo e abra em outro player.",
+        stale: "Não foi possível atualizar. Exibindo a visualização anterior.",
+      },
       mesh: {
         geometry: "Somente geometria, sem transformações ou materiais.",
         rotate: "Arraste para girar",
@@ -3338,6 +3363,7 @@ export const ptBR: TranslationResources = {
         artifactsEnabled: "Mostrar arquivos gerados na conversa",
         compare: "Comparar versões",
         previousSnapshot: "Versão anterior",
+        autoRevealCompact: "Expandir novas prévias de HTML no chat",
         autoRevealArtifactsEnabled:
           "Abrir resultados ao lado da conversa se o painel estiver livre",
         snapshot: "No momento da resposta",

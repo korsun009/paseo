@@ -807,6 +807,19 @@ export const ko: TranslationResources = {
         selectorLoading: "페이지 로딩이 끝날 때까지 기다려 주세요.",
         selectorFailed: "요소 선택기를 시작할 수 없습니다.",
       },
+      native: {
+        open: "미리보기",
+        hint: "매개변수가 없는 HTTPS 주소를 입력하세요. 스크립트, 로그인 양식, 이미지는 표시되지 않습니다.",
+        failed:
+          "미리보기를 열 수 없습니다. 메모를 추가하거나 리디렉션이 없는 HTML 링크를 사용하세요.",
+        manual: "페이지에 메모 추가",
+        tap: "미리보기에서 요소를 탭하세요.",
+        review: "채팅 초안에 추가하기 전에 필터링된 선택 영역과 첨부된 스크린샷을 확인하세요.",
+        noCapture: "첨부된 스크린샷이 없습니다.",
+        edit: "메모 편집",
+        screenshot: "필터링된 미리보기 스크린샷",
+        removeScreenshot: "스크린샷 삭제",
+      },
       annotate: {
         addScreenshot: "스크린샷 추가",
         removeScreenshot: "스크린샷 없이 계속",
@@ -2606,6 +2619,17 @@ export const ko: TranslationResources = {
       creatingAgent: "에이전트 생성 중",
     },
     file: {
+      pdf: {
+        previous: "이전 페이지",
+        next: "다음 페이지",
+        unavailable:
+          "PDF를 열 수 없습니다. 파일이 손상되었거나 잠겨 있거나 크기 제한을 초과했을 수 있습니다.",
+        stale: "새로 고침 실패. 이전 미리 보기를 표시합니다.",
+      },
+      media: {
+        playbackHint: "재생에 실패하면 파일을 다운로드하여 다른 플레이어에서 여세요.",
+        stale: "새로 고침 실패. 이전 미리 보기를 표시합니다.",
+      },
       mesh: {
         geometry: "장면 변환과 재질을 제외한 형상만 표시합니다.",
         rotate: "드래그하여 회전",
@@ -3368,6 +3392,7 @@ export const ko: TranslationResources = {
         artifactsEnabled: "생성된 파일을 채팅에 표시",
         compare: "스냅샷 비교",
         previousSnapshot: "이전 스냅샷",
+        autoRevealCompact: "채팅에서 새 HTML 미리보기 펼치기",
         autoRevealArtifactsEnabled: "패널이 비어 있으면 채팅 옆에 새 결과 열기",
         snapshot: "답변 당시",
         comment: "결과에 댓글 달기",

@@ -41,6 +41,25 @@ describe("artifact auto-reveal", () => {
     expect(observe({ ...idle, head: [{ ...row, turnId: "edit" }] })).toBeNull();
   });
 
+  it("expands only complete HTML snapshots on compact screens without opening another tab", () => {
+    for (const artifact of [
+      photo,
+      page,
+      { ...page, html: "<html></html>" },
+      { ...page, inline: true, html: "<html></html>" },
+    ]) {
+      const observe = createArtifactAutoReveal();
+      observe({ ...idle, compact: true });
+      observe({ ...running, compact: true });
+      const result = observe({
+        ...finished,
+        compact: true,
+        tail: [{ ...row, artifacts: [artifact] }],
+      });
+      expect(result).toEqual("html" in artifact ? artifact : null);
+    }
+  });
+
   it("ignores initial history, an already running turn and replay of the current tail", () => {
     const observe = createArtifactAutoReveal();
     observe(running);

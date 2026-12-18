@@ -805,6 +805,19 @@ export const en = {
         selectorLoading: "Wait for the page to finish loading",
         selectorFailed: "Couldn't start element selector",
       },
+      native: {
+        open: "Preview",
+        hint: "Enter an HTTPS address without query parameters. The preview omits scripts, sign-in forms and images.",
+        failed: "Preview unavailable. Add a page note or try a direct HTML link without redirects.",
+        manual: "Add a page note",
+        tap: "Tap an element in the preview.",
+        review:
+          "Review the sanitized selection and any attached image before adding them to the chat draft.",
+        noCapture: "No screenshot attached.",
+        edit: "Edit note",
+        screenshot: "Screenshot of the sanitized preview",
+        removeScreenshot: "Remove screenshot",
+      },
       annotate: {
         addScreenshot: "Add screenshot",
         removeScreenshot: "Continue without screenshot",
@@ -2606,6 +2619,17 @@ export const en = {
       creatingAgent: "Creating agent",
     },
     file: {
+      pdf: {
+        previous: "Previous page",
+        next: "Next page",
+        unavailable:
+          "Cannot preview this PDF. It may be damaged, locked or over the preview limits.",
+        stale: "Could not refresh. Showing the previous preview.",
+      },
+      media: {
+        playbackHint: "If playback fails, download the file to open it in another player.",
+        stale: "Could not refresh. Showing the previous preview.",
+      },
       mesh: {
         geometry: "Mesh only, without scene transforms or materials.",
         rotate: "Drag to rotate",
@@ -3448,6 +3472,7 @@ export const en = {
         artifactsEnabled: "Show generated files in chat",
         compare: "Compare snapshots",
         previousSnapshot: "Previous snapshot",
+        autoRevealCompact: "Expand new HTML previews in the chat",
         autoRevealArtifactsEnabled: "Open new results beside the chat when the panel is free",
         snapshot: "At time of reply",
         comment: "Comment on this result",

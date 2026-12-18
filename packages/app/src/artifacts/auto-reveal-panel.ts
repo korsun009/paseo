@@ -1,7 +1,6 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { NearBottom } from "@/agent-stream/near-bottom";
 import type { StreamPresentation } from "@/agent-stream/presentation";
-import { isWeb } from "@/constants/platform";
 import { hostFilePanels } from "@/file-panels/catalog";
 import type { AgentScreenAgent } from "@/hooks/use-agent-screen-state-machine";
 import { useAppActivelyVisible } from "@/hooks/use-app-visible";
@@ -97,7 +96,6 @@ function isEligibleChat(input: AutoRevealInput): boolean {
   return (
     input.isActive &&
     !input.readOnly &&
-    !input.isMobile &&
     !input.isTimelineDetached &&
     input.isAuthoritativeHistoryReady &&
     !input.isInitialHistoryLoading &&
@@ -115,7 +113,6 @@ export function useArtifactAutoReveal(input: AutoRevealInput) {
   const focus = useEnclosingPaneFocus();
   const visible = useAppActivelyVisible();
   const enabled =
-    isWeb &&
     visible &&
     isEligibleChat(input) &&
     focus?.isInteractive &&
@@ -124,25 +121,37 @@ export function useArtifactAutoReveal(input: AutoRevealInput) {
     settings.artifactsEnabled &&
     settings.liveArtifactsEnabled &&
     settings.autoRevealArtifactsEnabled;
+  const { isMobile } = input;
+  const [snapshot, setSnapshot] = useState<{
+    path: string;
+    sourceId: string;
+    dismiss: () => void;
+  } | null>(null);
   const observer = useRef<ReturnType<typeof createArtifactAutoReveal> | null>(null);
 
   // A frozen workspace can miss the whole end of a turn. Invalidate before it resumes.
   useLayoutEffect(() => {
+    setSnapshot(null);
     observer.current = createArtifactAutoReveal();
     return () => {
       observer.current = null;
     };
-  }, [workspace, workspaceRoot, agentId, epoch, rewind]);
+  }, [workspace, workspaceRoot, agentId, epoch, rewind, isMobile]);
 
   useEffect(() => {
-    if (!workspace || !isWeb) return;
+    if (!workspace) return;
     const file = observer.current?.({
+      compact: isMobile,
       eligible: Boolean(enabled && !turn.isCancelling && nearBottom.get()),
       isActive: turn.isActive,
       turnId: turn.turnId,
       tail: presentation.tail,
       head: presentation.head,
     });
+    if (file && isMobile) {
+      setSnapshot({ path: file.path, sourceId: file.sourceId, dismiss: () => setSnapshot(null) });
+      return;
+    }
     if (
       !file ||
       file.path.trim() !== file.path ||
@@ -165,5 +174,7 @@ export function useArtifactAutoReveal(input: AutoRevealInput) {
     turn,
     presentation,
     settings.filePanelAssociations,
+    isMobile,
   ]);
+  return isMobile && enabled ? snapshot : null;
 }

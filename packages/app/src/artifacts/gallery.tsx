@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { StyleSheet } from "react-native-unistyles";
@@ -26,6 +26,12 @@ interface GalleryProps {
   timestamp: number;
   onOpen(path: string): void;
 }
+
+export const CompactPreview = createContext<{
+  path: string;
+  sourceId: string;
+  dismiss: () => void;
+} | null>(null);
 
 const PAGE_SIZE = 3;
 
@@ -74,9 +80,15 @@ function Snapshots({ html, previous }: { html: string; previous?: string }) {
 function ResultCard({ file, context }: { file: Artifact; context: GalleryProps }) {
   const { t } = useTranslation();
   const visited = useVisitedArtifact(context.origin);
-  const [expanded, setExpanded] = useState(false);
+  const previewTarget = useContext(CompactPreview);
+  const auto = previewTarget?.sourceId === file.sourceId && previewTarget.path === file.path;
+  const [manual, setManual] = useState<boolean | null>(null);
+  const expanded = manual ?? auto;
   const title = file.path.split("/").at(-1) ?? file.path;
-  const toggle = useStableEvent(() => setExpanded((value) => !value));
+  const toggle = useStableEvent(() => {
+    if (auto) previewTarget.dismiss();
+    setManual(!expanded);
+  });
   const open = useStableEvent(() => {
     if (file.inline) toggle();
     else context.onOpen(file.path);

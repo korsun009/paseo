@@ -806,6 +806,18 @@ export const zhCN: TranslationResources = {
         selectorLoading: "请等待页面加载完成",
         selectorFailed: "无法启动元素选择器",
       },
+      native: {
+        open: "预览",
+        hint: "输入不含参数的 HTTPS 地址。预览不包含脚本、登录表单和图片。",
+        failed: "无法预览。请添加页面备注，或尝试不带重定向的 HTML 直链。",
+        manual: "添加页面备注",
+        tap: "轻点预览中的元素。",
+        review: "添加到聊天草稿前，请检查已过滤的选区和所附截图。",
+        noCapture: "未附加截图。",
+        edit: "编辑备注",
+        screenshot: "过滤后的预览截图",
+        removeScreenshot: "移除截图",
+      },
       annotate: {
         addScreenshot: "添加截图",
         removeScreenshot: "不附截图继续",
@@ -2546,6 +2558,16 @@ export const zhCN: TranslationResources = {
       creatingAgent: "正在创建 Agent",
     },
     file: {
+      pdf: {
+        previous: "上一页",
+        next: "下一页",
+        unavailable: "无法预览该 PDF。文件可能已损坏、受密码保护或超过限制。",
+        stale: "刷新失败。正在显示上次的预览。",
+      },
+      media: {
+        playbackHint: "如无法播放，请下载文件并使用其他播放器打开。",
+        stale: "刷新失败。正在显示上次的预览。",
+      },
       mesh: {
         geometry: "仅显示网格，不含场景变换和材质。",
         rotate: "拖动以旋转",
@@ -3250,6 +3272,7 @@ export const zhCN: TranslationResources = {
         artifactsEnabled: "在聊天中显示生成的文件",
         compare: "比较快照",
         previousSnapshot: "上一个快照",
+        autoRevealCompact: "在聊天中展开新的 HTML 预览",
         autoRevealArtifactsEnabled: "面板空闲时在聊天旁打开新结果",
         snapshot: "回复时的版本",
         comment: "评论此结果",

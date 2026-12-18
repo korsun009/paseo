@@ -812,6 +812,20 @@ export const es: TranslationResources = {
         selectorLoading: "Espera a que la página termine de cargar",
         selectorFailed: "No se pudo iniciar el selector de elementos",
       },
+      native: {
+        open: "Vista previa",
+        hint: "Escribe una dirección HTTPS sin parámetros. La vista previa omite scripts, formularios de acceso e imágenes.",
+        failed:
+          "Vista previa no disponible. Añade una nota o prueba un enlace HTML directo sin redirecciones.",
+        manual: "Añadir una nota a la página",
+        tap: "Toca un elemento de la vista previa.",
+        review:
+          "Revisa la selección depurada y la captura adjunta antes de añadirlas al borrador del chat.",
+        noCapture: "No se adjuntó ninguna captura.",
+        edit: "Editar nota",
+        screenshot: "Captura de la vista previa depurada",
+        removeScreenshot: "Quitar captura",
+      },
       annotate: {
         addScreenshot: "Añadir captura",
         removeScreenshot: "Continuar sin captura",
@@ -2636,6 +2650,17 @@ export const es: TranslationResources = {
       creatingAgent: "Agente creador",
     },
     file: {
+      pdf: {
+        previous: "Página anterior",
+        next: "Página siguiente",
+        unavailable:
+          "No se puede mostrar este PDF. Puede estar dañado, protegido o superar los límites.",
+        stale: "No se pudo actualizar. Se muestra la vista anterior.",
+      },
+      media: {
+        playbackHint: "Si falla la reproducción, descarga el archivo y ábrelo en otro reproductor.",
+        stale: "No se pudo actualizar. Se muestra la vista anterior.",
+      },
       mesh: {
         geometry: "Solo geometría, sin transformaciones ni materiales.",
         rotate: "Arrastra para girar",
@@ -3356,6 +3381,7 @@ export const es: TranslationResources = {
         artifactsEnabled: "Mostrar archivos generados en el chat",
         compare: "Comparar versiones",
         previousSnapshot: "Versión anterior",
+        autoRevealCompact: "Expandir las nuevas vistas previas HTML en el chat",
         autoRevealArtifactsEnabled: "Abrir los resultados junto al chat si el panel está libre",
         snapshot: "Al responder",
         comment: "Comentar el resultado",

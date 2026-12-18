@@ -814,6 +814,18 @@ export const ar: TranslationResources = {
         selectorLoading: "انتظر حتى ينتهي تحميل الصفحة",
         selectorFailed: "تعذّر بدء محدد العنصر",
       },
+      native: {
+        open: "معاينة",
+        hint: "أدخل عنوان HTTPS بلا معلمات. لا تعرض المعاينة البرامج النصية أو نماذج تسجيل الدخول أو الصور.",
+        failed: "المعاينة غير متاحة. أضف ملاحظة أو جرّب رابط HTML مباشرًا بلا إعادة توجيه.",
+        manual: "إضافة ملاحظة إلى الصفحة",
+        tap: "اضغط على عنصر في المعاينة.",
+        review: "راجع التحديد المنقح ولقطة الشاشة المرفقة قبل إضافتهما إلى مسودة الدردشة.",
+        noCapture: "لم تُرفق لقطة شاشة.",
+        edit: "تعديل الملاحظة",
+        screenshot: "لقطة شاشة للمعاينة المنقحة",
+        removeScreenshot: "إزالة لقطة الشاشة",
+      },
       annotate: {
         addScreenshot: "إضافة لقطة شاشة",
         removeScreenshot: "متابعة دون لقطة",
@@ -2598,6 +2610,16 @@ export const ar: TranslationResources = {
       creatingAgent: "وكيل الخلق",
     },
     file: {
+      pdf: {
+        previous: "الصفحة السابقة",
+        next: "الصفحة التالية",
+        unavailable: "تعذرت معاينة ملف PDF. قد يكون تالفًا أو محميًا أو يتجاوز حدود المعاينة.",
+        stale: "تعذر التحديث. تظهر المعاينة السابقة.",
+      },
+      media: {
+        playbackHint: "إذا تعذر التشغيل، نزّل الملف وافتحه في مشغل آخر.",
+        stale: "تعذر التحديث. تظهر المعاينة السابقة.",
+      },
       mesh: {
         geometry: "الشبكة فقط، دون التحويلات أو الخامات.",
         rotate: "اسحب للتدوير",
@@ -3347,6 +3369,7 @@ export const ar: TranslationResources = {
         artifactsEnabled: "عرض الملفات المُنشأة في المحادثة",
         compare: "مقارنة اللقطات",
         previousSnapshot: "اللقطة السابقة",
+        autoRevealCompact: "توسيع معاينات HTML الجديدة في الدردشة",
         autoRevealArtifactsEnabled: "فتح النتائج بجانب المحادثة إذا كانت اللوحة متاحة",
         snapshot: "وقت الرد",
         comment: "التعليق على النتيجة",

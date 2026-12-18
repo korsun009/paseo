@@ -813,6 +813,20 @@ export const fr: TranslationResources = {
         selectorLoading: "Attendez la fin du chargement de la page",
         selectorFailed: "Impossible de lancer le sélecteur d’élément",
       },
+      native: {
+        open: "Aperçu",
+        hint: "Saisis une adresse HTTPS sans paramètres. L’aperçu exclut les scripts, les formulaires de connexion et les images.",
+        failed:
+          "Aperçu indisponible. Ajoute une note ou essaie un lien HTML direct sans redirection.",
+        manual: "Ajouter une note à la page",
+        tap: "Touche un élément dans l’aperçu.",
+        review:
+          "Vérifie la sélection filtrée et la capture jointe avant de les ajouter au brouillon du chat.",
+        noCapture: "Aucune capture jointe.",
+        edit: "Modifier la note",
+        screenshot: "Capture de l’aperçu filtré",
+        removeScreenshot: "Retirer la capture",
+      },
       annotate: {
         addScreenshot: "Ajouter une capture",
         removeScreenshot: "Continuer sans capture",
@@ -2651,6 +2665,17 @@ export const fr: TranslationResources = {
       creatingAgent: "Création de l’agent",
     },
     file: {
+      pdf: {
+        previous: "Page précédente",
+        next: "Page suivante",
+        unavailable:
+          "Impossible d’afficher ce PDF. Il est peut-être endommagé, protégé ou trop volumineux.",
+        stale: "Échec de l’actualisation. Aperçu précédent affiché.",
+      },
+      media: {
+        playbackHint: "En cas d’échec, télécharge le fichier pour l’ouvrir dans un autre lecteur.",
+        stale: "Échec de l’actualisation. Aperçu précédent affiché.",
+      },
       mesh: {
         geometry: "Géométrie seule, sans transformations ni matériaux.",
         rotate: "Faire glisser pour pivoter",
@@ -3419,6 +3444,7 @@ export const fr: TranslationResources = {
         artifactsEnabled: "Afficher les fichiers générés dans la discussion",
         compare: "Comparer les versions",
         previousSnapshot: "Version précédente",
+        autoRevealCompact: "Déplier les nouveaux aperçus HTML dans le chat",
         autoRevealArtifactsEnabled:
           "Ouvrir les nouveaux résultats à côté du chat si le panneau est libre",
         snapshot: "Au moment de la réponse",

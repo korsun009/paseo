@@ -812,6 +812,19 @@ export const ja: TranslationResources = {
         selectorLoading: "ページの読み込みが完了するまでお待ちください",
         selectorFailed: "要素セレクターを開始できませんでした",
       },
+      native: {
+        open: "プレビュー",
+        hint: "パラメーターのない HTTPS アドレスを入力してください。スクリプト、ログインフォーム、画像は表示されません。",
+        failed:
+          "プレビューできません。ページにメモを追加するか、リダイレクトのない HTML リンクをお試しください。",
+        manual: "ページにメモを追加",
+        tap: "プレビューで要素をタップしてください。",
+        review: "チャットの下書きに追加する前に、処理済みの選択範囲と添付画像を確認してください。",
+        noCapture: "スクリーンショットは添付されていません。",
+        edit: "メモを編集",
+        screenshot: "処理済みプレビューのスクリーンショット",
+        removeScreenshot: "スクリーンショットを削除",
+      },
       annotate: {
         addScreenshot: "スクリーンショットを追加",
         removeScreenshot: "画像なしで続ける",
@@ -2602,6 +2615,18 @@ export const ja: TranslationResources = {
       creatingAgent: "エージェントを作成中",
     },
     file: {
+      pdf: {
+        previous: "前のページ",
+        next: "次のページ",
+        unavailable:
+          "PDF を表示できません。破損、パスワード保護、サイズ制限超過の可能性があります。",
+        stale: "更新できなかったため、前のプレビューを表示しています。",
+      },
+      media: {
+        playbackHint:
+          "再生できない場合はファイルをダウンロードし、別のプレーヤーで開いてください。",
+        stale: "更新できなかったため、前のプレビューを表示しています。",
+      },
       mesh: {
         geometry: "形状のみ。シーンの変換とマテリアルは含みません。",
         rotate: "ドラッグして回転",
@@ -3317,6 +3342,7 @@ export const ja: TranslationResources = {
         artifactsEnabled: "生成したファイルをチャットに表示",
         compare: "スナップショットを比較",
         previousSnapshot: "前のスナップショット",
+        autoRevealCompact: "チャットで新しい HTML プレビューを展開",
         autoRevealArtifactsEnabled: "パネルが空いていればチャットの横に新しい結果を開く",
         snapshot: "返信時点",
         comment: "結果にコメント",

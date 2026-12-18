@@ -7,6 +7,7 @@ import {
   SettingsSelect,
   SettingsSwitch,
 } from "@/components/settings";
+import { useIsCompactFormFactor } from "@/constants/layout";
 import { isNative } from "@/constants/platform";
 import { useAppSettings, type ChatDisplay } from "@/hooks/use-settings";
 
@@ -15,6 +16,7 @@ const CHAT_DISPLAYS: readonly ChatDisplay[] = ["full", "collapseToolCalls", "col
 export function ChatSection() {
   const { t } = useTranslation();
   const { settings, updateSettings } = useAppSettings();
+  const compact = useIsCompactFormFactor();
 
   const chatDisplayOptions = useMemo(
     () =>
@@ -102,7 +104,11 @@ export function ChatSection() {
           ) : null}
           {settings.artifactsEnabled && settings.liveArtifactsEnabled ? (
             <SettingsSwitch
-              label={t("settings.appearance.artifacts.autoRevealArtifactsEnabled")}
+              label={
+                compact
+                  ? t("settings.appearance.artifacts.autoRevealCompact")
+                  : t("settings.appearance.artifacts.autoRevealArtifactsEnabled")
+              }
               value={settings.autoRevealArtifactsEnabled}
               onValueChange={changeAutoReveal}
             />
