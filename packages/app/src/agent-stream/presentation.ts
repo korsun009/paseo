@@ -1,4 +1,5 @@
 import { isTurnBoundary } from "./turn-membership";
+import { createArtifactProjection } from "@/artifacts/projection";
 import type { ChatDisplay } from "@/hooks/use-settings";
 import type { TimelineItemTransform } from "@/plugins/timeline/model";
 import { projectPluginTimelineItems } from "@/plugins/timeline/projection";
@@ -27,6 +28,7 @@ interface PresentationInput {
   head: StreamItem[];
   transform: TimelineItemTransform | undefined;
   display: ChatDisplay;
+  artifactWorkspace?: string;
   autoExpandReasoning?: boolean;
   /** User messages whose collapsed turn the reader opened. */
   expandedTurnHostIds: ReadonlySet<string>;
@@ -135,6 +137,7 @@ export function createStreamPresentation() {
   let historySource: StreamItem[] | undefined;
   let historyThought: StreamItem | undefined;
   let historyTransform: TimelineItemTransform | undefined;
+  const projectArtifacts = createArtifactProjection();
   let historyRows: StreamItem[] = [];
   let preparedTail: StreamItem[] | undefined;
   let preparedAutoExpandReasoning: boolean | undefined;
@@ -269,8 +272,17 @@ export function createStreamPresentation() {
       projection.groupsByHostId,
     );
     const retainedGroupHosts = historyGroupHosts;
+    const artifacts = input.artifactWorkspace
+      ? projectArtifacts(
+          { tail: historyRows, head },
+          result,
+          input.artifactWorkspace,
+          (id) => liveGroupHosts.get(id) ?? retainedGroupHosts.get(id) ?? id,
+        )
+      : undefined;
     return {
       ...result,
+      ...artifacts,
       readingRowReplacements: {
         get(id) {
           if (result.turns.nestedItemIds.has(id)) return undefined;

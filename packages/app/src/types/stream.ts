@@ -84,7 +84,10 @@ function createAssistantItemId(
   return `${segmentId}:${suffix.toString(36)}`;
 }
 
-export type StreamItem = { turnMetrics?: AgentMetric[] } & (
+export type StreamItem = {
+  turnMetrics?: AgentMetric[];
+  artifacts?: readonly import("@/artifacts/model").Artifact[];
+} & (
   | UserMessageItem
   | AssistantMessageItem
   | ThoughtItem

@@ -446,6 +446,26 @@ describe("pickAndPersistImages", () => {
 });
 
 describe("dispatchComposerAgentMessage", () => {
+  it("uses the annotation delivery ID for both direct and queued messages", async () => {
+    const client = createFakeSendClient();
+    const stream = createFakeStream();
+    const input = { client, agentId: "chat", text: "question", attachments: [] };
+    await dispatchComposerAgentMessage({
+      ...input,
+      submission: stream,
+      clientMessageId: "annotation-direct",
+    });
+    await enqueueComposerAgentMessage({ ...input, clientMessageId: "annotation-queued" });
+    expect(client.calls.map((call) => call.options.messageId)).toEqual([
+      "annotation-direct",
+      "annotation-queued",
+    ]);
+    expect(stream.tail.get("chat")?.[0]).toMatchObject({
+      clientMessageId: "annotation-direct",
+    });
+    expect(client.calls[1]?.options.activeTurnBehavior).toBe("queue");
+  });
+
   it("awaits waitForAgentArchiveSettled before calling sendAgentMessage", async () => {
     const events: string[] = [];
     const baseClient = createFakeSendClient();

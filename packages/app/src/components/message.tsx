@@ -6,6 +6,8 @@ import { AssistantForkMenu, type AssistantForkTarget } from "@/components/assist
 import { TurnMetricsButton } from "@/components/turn-metrics";
 import { CompactMessageAttachments } from "@/components/message-attachments";
 import { MarkdownRenderer } from "@/components/markdown/renderer";
+import { AnnotatedMessage } from "@/annotations/message";
+import type { AssistantMessageItem } from "@/types/stream";
 import {
   isRewindableMessage,
   RewindMenu,
@@ -728,6 +730,7 @@ export const LiveElapsed = memo(function LiveElapsed({
 });
 
 interface AssistantMessageProps {
+  annotationItem?: AssistantMessageItem;
   renderFullContent?: boolean;
   occurrenceKey: string;
   message: string;
@@ -994,6 +997,7 @@ const expandableBadgeStylesheet = StyleSheet.create((theme) => ({
 }));
 
 export const AssistantMessage = memo(function AssistantMessage({
+  annotationItem,
   renderFullContent = false,
   occurrenceKey,
   message,
@@ -1042,6 +1046,22 @@ export const AssistantMessage = memo(function AssistantMessage({
   const measureMessage = useStableEvent((event: import("react-native").LayoutChangeEvent) => {
     setAssistantMessageHeight({ markdown: revealedMessage, ...event.nativeEvent.layout });
   });
+  const streaming = phase !== "complete" || revealedMessage.length < renderedMessage.text.length;
+  const renderMarkdown = useCallback(
+    (text: string, index: number) => (
+      <MarkdownRenderer
+        text={text}
+        agentCommands
+        streaming={streaming}
+        client={client}
+        workspaceRoot={workspaceRoot}
+        serverId={serverId}
+        occurrenceKey={index ? occurrenceKey + ":annotation:" + index : occurrenceKey}
+        itemTimestampMs={phase === "complete" ? timestamp : undefined}
+      />
+    ),
+    [client, occurrenceKey, phase, serverId, streaming, timestamp, workspaceRoot],
+  );
   return (
     <View
       testID="assistant-message"
@@ -1049,15 +1069,11 @@ export const AssistantMessage = memo(function AssistantMessage({
       style={assistantContainerStyle}
       onLayout={measureMessage}
     >
-      <MarkdownRenderer
+      <AnnotatedMessage
+        item={annotationItem}
         text={revealedMessage}
-        agentCommands
-        streaming={phase !== "complete" || revealedMessage.length < renderedMessage.text.length}
-        client={client}
-        workspaceRoot={workspaceRoot}
-        serverId={serverId}
-        occurrenceKey={occurrenceKey}
-        itemTimestampMs={phase === "complete" ? timestamp : undefined}
+        streaming={streaming}
+        render={renderMarkdown}
       />
       {fullMessageByteLength !== null ? (
         <Text

@@ -150,6 +150,9 @@ import type { MessageInputKeyboardActionKind } from "./input/state";
 import { resolveActiveSendBehavior } from "./input/state";
 import type { ActionDeclined, ActionInvocation } from "@/actions";
 import { submitAgentInput } from "@/composer/submit";
+import { useAnnotationChat } from "@/annotations/store";
+import { AnnotationDrafts } from "@/annotations/drafts";
+import type { Note } from "@/annotations/model";
 import { ComposerRecall } from "@/composer/recall";
 import { createMessageSubmissionWriter } from "@/composer/submission/writer";
 import {
@@ -964,6 +967,12 @@ function ComposerContentImpl({
   });
 
   const { settings: appSettings } = useAppSettings();
+  const { chat: annotationChat, state: annotationState } = useAnnotationChat(
+    serverId,
+    agentId,
+    appSettings.annotationsEnabled && !onSubmitMessage,
+  );
+  const hasNotes = annotationState.drafts.length > 0;
 
   const agentState = useSessionStore(useShallow(buildAgentStateSelector(serverId, agentId)));
   const supportsProviderSwitching = useSessionStore(
@@ -1310,6 +1319,7 @@ function ComposerContentImpl({
         text: string,
         attachments: ComposerAttachment[],
         activeTurnBehavior: "interrupt" | "steer",
+        clientMessageId?: string,
       ) => Promise<void>)
     | null
   >(null);
@@ -1372,7 +1382,7 @@ function ComposerContentImpl({
   }, [focusInput, onFocusInput]);
 
   const submitMessage = useCallback(
-    async (text: string, submitAttachments: ComposerAttachment[]) => {
+    async (text: string, submitAttachments: ComposerAttachment[], clientMessageId?: string) => {
       onMessageSent?.();
       if (onSubmitMessageRef.current) {
         await onSubmitMessageRef.current({ text, attachments: submitAttachments, cwd });
@@ -1386,6 +1396,7 @@ function ComposerContentImpl({
         text,
         submitAttachments,
         appSettings.sendBehavior === "steer" ? "steer" : "interrupt",
+        clientMessageId,
       );
     },
     [appSettings.sendBehavior, cwd, onMessageSent, t],
@@ -1401,6 +1412,7 @@ function ComposerContentImpl({
       text: string,
       sendAttachments: ComposerAttachment[],
       activeTurnBehavior: "interrupt" | "steer",
+      clientMessageId?: string,
     ) => {
       if (!client) {
         throw new Error(t("workspace.terminal.hostDisconnected"));
@@ -1414,6 +1426,7 @@ function ComposerContentImpl({
       }
       try {
         await dispatchComposerAgentMessage({
+          clientMessageId,
           client,
           agentId: targetAgentId,
           text,
@@ -1494,13 +1507,14 @@ function ComposerContentImpl({
   const hasAgent = agentState.status !== null;
 
   const enqueueMessage = useCallback(
-    async (text: string, queuedAttachments: ComposerAttachment[]) => {
+    async (text: string, queuedAttachments: ComposerAttachment[], clientMessageId?: string) => {
       if (!client) {
         throw new Error(t("workspace.terminal.hostDisconnected"));
       }
       const targetAgentId = agentIdRef.current;
       const { stagedProviderSwitch: sent } = captureComposerTarget(serverId, targetAgentId);
       await enqueueComposerAgentMessage({
+        clientMessageId,
         client,
         agentId: targetAgentId,
         text,
@@ -1526,10 +1540,13 @@ function ComposerContentImpl({
       outgoingAttachments: ComposerAttachment[],
       forceSend?: boolean,
     ) => {
+      if (annotationChat.snapshot().busy || annotationChat.snapshot().editing) return;
+      const delivery = annotationChat.begin(outgoingMessage, outgoingAttachments);
+      if (hasNotes && !delivery) return;
       const result = await submitAgentInput({
         message: outgoingMessage,
         attachments: outgoingAttachments,
-        hasExternalContent,
+        hasExternalContent: hasExternalContent || !!delivery,
         allowEmptySubmit,
         forceSend: stagedSwitch && isAgentRunning ? false : forceSend,
         submitBehavior,
@@ -1541,13 +1558,21 @@ function ComposerContentImpl({
           if (submitBehavior !== "preserve-and-lock") {
             beginSubmit(queuedAttachments);
           }
-          await enqueueMessage(queuedText, queuedAttachments);
+          await enqueueMessage(
+            delivery?.text ?? queuedText,
+            queuedAttachments,
+            delivery?.clientMessageId,
+          );
         },
         submitMessage: async ({ message: submitText, attachments: submitAttachments }) => {
           if (submitBehavior !== "preserve-and-lock") {
             beginSubmit(submitAttachments);
           }
-          await submitMessage(submitText, submitAttachments);
+          await submitMessage(
+            delivery?.text ?? submitText,
+            submitAttachments,
+            delivery?.clientMessageId,
+          );
         },
         clearDraft,
         getDraftRevision,
@@ -1562,6 +1587,7 @@ function ComposerContentImpl({
         },
         failedToSendMessage: t("composer.errors.failedToSend"),
       });
+      delivery?.finish(result === "queued" || result === "submitted");
       completeSubmit({
         result,
         outgoingAttachments,
@@ -1569,6 +1595,8 @@ function ComposerContentImpl({
     },
     [
       allowEmptySubmit,
+      annotationChat,
+      hasNotes,
       beginSubmit,
       clearDraft,
       completeSubmit,
@@ -1586,6 +1614,22 @@ function ComposerContentImpl({
     ],
   );
 
+  const sendSeparate = useCallback(
+    async (note: Note) => {
+      const delivery = annotationChat.begin("", [], note);
+      if (!delivery) return;
+      setSendError(null);
+      try {
+        const send = isAgentRunning && supportsQueue ? enqueueMessage : submitMessage;
+        await send(delivery.text, [], delivery.clientMessageId);
+        delivery.finish(true);
+      } catch (error) {
+        delivery.finish(false);
+        setSendError(error instanceof Error ? error.message : t("composer.errors.failedToSend"));
+      }
+    },
+    [annotationChat, enqueueMessage, isAgentRunning, submitMessage, supportsQueue, t],
+  );
   const handleSubmit = useCallback(
     (payload: MessagePayload) => {
       const outgoingAttachments = buildOutgoingAttachments(attachments);
@@ -2298,12 +2342,12 @@ function ComposerContentImpl({
         value={textSource.getSnapshot()}
         onChangeText={setUserInput}
         onSubmit={handleSubmit}
-        hasExternalContent={hasExternalContent}
+        hasExternalContent={hasExternalContent || hasNotes}
         allowEmptySubmit={allowEmptySubmit}
         submitButtonAccessibilityLabel={submitButtonAccessibilityLabel}
         submitButtonTestID={submitButtonTestID}
         submitIcon={submitIcon}
-        isSubmitDisabled={isSubmitDisabled}
+        isSubmitDisabled={isSubmitDisabled || annotationState.busy || !!annotationState.editing}
         isSubmitLoading={isSubmitLoadingVisible}
         preserveHeightOnSubmit={submitBehavior === "preserve-and-lock"}
         attachments={selectedAttachments}
@@ -2391,6 +2435,12 @@ function ComposerContentImpl({
             {isFullscreen ? null : stagedSwitchBannerNode}
             {!isFullscreen && sendErrorNode}
 
+            <AnnotationDrafts
+              chat={annotationChat}
+              state={annotationState}
+              disabled={isSubmitDisabled || !isConnected || isComposerLocked}
+              send={sendSeparate}
+            />
             <ComposerInputCap fullscreen={isFullscreen}>
               <ComposerAutocompleteBinding
                 text={textSource}

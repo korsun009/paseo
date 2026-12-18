@@ -203,6 +203,7 @@ export function cancelComposerAgent(input: CancelComposerAgentInput): Promise<vo
 }
 
 export interface DispatchComposerAgentMessageInput {
+  clientMessageId?: string;
   client: ComposerSendClient;
   agentId: string;
   text: string;
@@ -257,7 +258,7 @@ export async function dispatchComposerAgentMessage(
   const wirePayload = splitComposerAttachmentsForSubmit(input.attachments, {
     format: input.attachmentSubmitFormat,
   });
-  const clientMessageId = generateMessageId();
+  const clientMessageId = input.clientMessageId ?? generateMessageId();
   const timestamp = new Date();
   const sent = separateUploadedImages(wirePayload.attachments);
   const userMessage = createUserMessage({
@@ -409,7 +410,7 @@ export async function enqueueComposerAgentMessage(
   const wirePayload = splitComposerAttachmentsForSubmit(input.attachments, {
     format: input.attachmentSubmitFormat,
   });
-  const messageId = generateMessageId();
+  const messageId = input.clientMessageId ?? generateMessageId();
   const optimistic = input.client.sync
     ? optimisticEnqueueAgentMessage(
         { sync: input.client.sync },

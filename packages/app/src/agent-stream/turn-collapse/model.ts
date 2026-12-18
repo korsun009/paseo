@@ -116,7 +116,12 @@ function summaryRow(
 }
 
 function staysVisibleWhenCollapsed(item: StreamItem): boolean {
-  return isTurnTrigger(item) || item.kind === "compaction" || item.kind === "provider_switch";
+  return (
+    isTurnTrigger(item) ||
+    item.kind === "compaction" ||
+    item.kind === "provider_switch" ||
+    (item.kind === "assistant_message" && item.messageId?.startsWith("tool-image:") === true)
+  );
 }
 
 function canHostSummary(item: StreamItem): boolean {

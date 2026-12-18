@@ -141,6 +141,36 @@ function rows(result: { tail: StreamItem[]; head: StreamItem[] }): StreamItem[] 
   return [...result.tail, ...result.head];
 }
 
+describe("artifact presentation", () => {
+  it("keeps authored files visible through folding and respects the switch without changing history", () => {
+    const present = createStreamPresentation();
+    const write = toolCall("report", "write");
+    if (write.payload.source !== "agent") throw new Error("expected an agent tool");
+    write.payload.data.detail = { type: "write", filePath: "report.html", content: "<html/>" };
+    const tail: StreamItem[] = [
+      { kind: "user_message", id: "u", timestamp: new Date(), text: "report" },
+      write,
+      { kind: "assistant_message", id: "reply", timestamp: new Date(), text: "Done" },
+    ];
+    const options = {
+      ...presentationOptions,
+      isTurnActive: false,
+      tail,
+      head: [],
+      transform: undefined,
+      artifactWorkspace: "/work",
+    };
+    for (const display of ["full", "collapseToolCalls", "collapseTurns"] as const) {
+      const input = { ...options, display };
+      const response = present(input).tail.at(-1);
+      expect(response?.artifacts?.map((file) => file.path)).toEqual(["report.html"]);
+      expect(present(input).tail.at(-1)).toBe(response);
+      expect(present({ ...input, artifactWorkspace: undefined }).tail.at(-1)).toBe(tail[2]);
+    }
+    expect(tail[2]?.artifacts).toBeUndefined();
+  });
+});
+
 describe("whole-message Markdown presentation", () => {
   it("keeps paragraphs, fences and quotes in one progressively updated row", () => {
     const present = createStreamPresentation();

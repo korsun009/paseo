@@ -76,6 +76,8 @@ import {
 } from "@/components/user-message/expansion-context";
 import { ToolCallSheetProvider } from "@/components/tool-call-sheet";
 import { createStreamPresentation } from "./presentation";
+import { useArtifactAutoReveal } from "@/artifacts/auto-reveal-panel";
+import { ArtifactGallery } from "@/artifacts/gallery";
 import { isGroupableToolCall } from "@/tool-calls/detail-level/grouping";
 import {
   TOOL_CALL_RUN_DETAIL_MAX_HEIGHT,
@@ -110,7 +112,7 @@ import {
 } from "./bottom-anchor-controller";
 import { createAssistantImageOccurrenceKey } from "@/assistant-image/acquisition-cache";
 import { MarkdownOccurrenceContext } from "@/components/markdown/occurrence-context";
-import { AssistantSelectionCopySurface } from "@/assistant-selection-copy/surface";
+import { AnnotationSurface } from "@/annotations/surface";
 import { AssistantFileLinkResolverProvider, createInlinePathOpener } from "@/assistant-file-links";
 import { useOpenOutsideWorkspaceFolder } from "@/workspace/open-in-file-manager/outside-folder";
 import {
@@ -452,6 +454,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     const { t } = useTranslation();
     const autoExpandReasoning = useSettings((settings) => settings.autoExpandReasoning);
     const chatDisplay = useSettings((settings) => settings.chatDisplay);
+    const artifactsEnabled = useSettings((settings) => settings.artifactsEnabled);
     const contentMaxWidth = useSettings(resolveContentMaxWidth);
     const viewportRef = useRef<StreamViewportHandle | null>(null);
     const pendingClientMessageIds = useMemo(
@@ -617,6 +620,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
           head: effectiveStreamHead ?? EMPTY_STREAM_HEAD,
           transform: transformTimelineItem,
           display: chatDisplay,
+          artifactWorkspace: artifactsEnabled ? workspaceRoot : undefined,
           autoExpandReasoning,
           expandedTurnHostIds,
           unfoldedTurnHostIds,
@@ -631,6 +635,8 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         effectiveStreamHead,
         transformTimelineItem,
         chatDisplay,
+        artifactsEnabled,
+        workspaceRoot,
         autoExpandReasoning,
         expandedTurnHostIds,
         unfoldedTurnHostIds,
@@ -639,6 +645,25 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       ],
     );
     turnCollapse.syncLiveTurn(presentation.turns.liveTurn);
+    useArtifactAutoReveal({
+      workspace,
+      workspaceRoot,
+      agentId,
+      serverId: resolvedServerId,
+      status: context.status,
+      isActive,
+      readOnly,
+      isMobile,
+      isTimelineDetached,
+      isAuthoritativeHistoryReady,
+      isInitialHistoryLoading,
+      pendingPermissions: pendingPermissionItems.length,
+      nearBottom,
+      turn: effectiveTurnPresentation,
+      presentation,
+      epoch: timelineEpoch,
+      rewind: timelineRewindSeq,
+    });
     const {
       start: historyWindowStart,
       hasLocalHistory,
@@ -847,6 +872,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
             <ChatFindExpansion messageId={getStreamItemMessageId(item)}>
               {(renderFullContent) => (
                 <AssistantMessage
+                  annotationItem={item}
                   renderFullContent={renderFullContent}
                   occurrenceKey={createAssistantImageOccurrenceKey({ agentId, itemId: item.id })}
                   message={item.text}
@@ -1072,7 +1098,24 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
 
     const renderStreamItem = useCallback<RenderStreamItem>(
       (item, layoutItem) => {
-        const content = renderStreamItemContent(item, layoutItem);
+        const rendered = renderStreamItemContent(item, layoutItem);
+        const content = item.artifacts?.length ? (
+          <>
+            {rendered}
+            <ArtifactGallery
+              files={item.artifacts}
+              origin={item.kind === "assistant_message" ? item : undefined}
+              client={client}
+              agentId={agentId}
+              serverId={resolvedServerId}
+              workspaceRoot={workspaceRoot}
+              timestamp={item.timestamp.getTime()}
+              onOpen={handleToolCallOpenFile}
+            />
+          </>
+        ) : (
+          rendered
+        );
         return renderStreamItemWithTurnFooter({
           content,
           layoutItem,
@@ -1087,6 +1130,11 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         handleForkAssistantTurn,
         readOnly,
         renderStreamItemContent,
+        client,
+        agentId,
+        resolvedServerId,
+        workspaceRoot,
+        handleToolCallOpenFile,
         streamRenderStrategy,
         supportsAgentForkContextCursor,
       ],
@@ -1287,7 +1335,20 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
         visibleMessageIds={mountedMessageIds}
       >
         <ToolCallSheetProvider>
-          <AssistantSelectionCopySurface style={stylesheet.container}>
+          <AnnotationSurface
+            style={stylesheet.container}
+            serverId={resolvedServerId}
+            agentId={agentId}
+            epoch={timelineEpoch}
+            rewindSeq={timelineRewindSeq}
+            activeTurn={isTurnActive ? (effectiveTurnPresentation.turnId ?? null) : null}
+            readOnly={readOnly}
+            items={findItems}
+            viewportRef={viewportRef}
+            revealLoadedMessage={revealLoadedMessage}
+            visibleMessageIds={mountedMessageIds}
+            onError={handleTimelineHistoryLoadError}
+          >
             <MessageOuterSpacingProvider disableOuterSpacing>
               <ToolCallExpansionContext.Provider value={toolCallExpansion}>
                 <UserMessageExpansionContext.Provider value={userMessageExpansion}>
@@ -1338,7 +1399,7 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
               bottomOffset={scrollToBottomOffset}
               onPress={scrollToBottom}
             />
-          </AssistantSelectionCopySurface>
+          </AnnotationSurface>
         </ToolCallSheetProvider>
       </ChatFind>
     );

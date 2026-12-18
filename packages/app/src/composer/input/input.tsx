@@ -1117,6 +1117,7 @@ function sendMessageImpl(ctx: SendMessageContext): void {
 }
 
 interface QueueMessageContext {
+  hasExternalContent: boolean;
   value: string;
   attachments: ComposerAttachment[];
   cwd: string;
@@ -1129,7 +1130,7 @@ interface QueueMessageContext {
 function queueMessageImpl(ctx: QueueMessageContext): void {
   if (!ctx.onQueue) return;
   const trimmed = ctx.value.trim();
-  if (!trimmed && ctx.attachments.length === 0) return;
+  if (!trimmed && ctx.attachments.length === 0 && !ctx.hasExternalContent) return;
   ctx.exitFullscreen();
   ctx.onQueue({ text: trimmed, attachments: ctx.attachments, cwd: ctx.cwd });
   ctx.replaceText("");
@@ -1872,6 +1873,7 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
     const handleQueueMessage = useCallback(
       () =>
         queueMessageImpl({
+          hasExternalContent,
           value: textInputRef.current?.getText() ?? valueRef.current,
           attachments,
           cwd,
@@ -1880,7 +1882,15 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
           onMinimizeHeight: minimizeInputHeight,
           exitFullscreen,
         }),
-      [attachments, cwd, onQueue, replaceText, minimizeInputHeight, exitFullscreen],
+      [
+        attachments,
+        cwd,
+        onQueue,
+        replaceText,
+        minimizeInputHeight,
+        exitFullscreen,
+        hasExternalContent,
+      ],
     );
 
     const handleDefaultSendAction = useCallback(() => {
