@@ -8,6 +8,8 @@ import { PressHighlight } from "@/components/ui/press-highlight";
 import { Button } from "@/components/ui/button";
 import { useStableEvent } from "@/hooks/use-stable-event";
 import { HtmlViewer } from "@/file-panels/html-panel";
+import { FileHtmlPreview } from "@/file-panels/html-preview";
+import { useIsCompactFormFactor } from "@/constants/layout";
 import type { AssistantMessageItem } from "@/types/stream";
 import { ArtifactAnnotation, useVisitedArtifact } from "./annotation";
 import { createAssistantImageOccurrenceKey } from "@/assistant-image/acquisition-cache";
@@ -15,6 +17,7 @@ import type { Artifact } from "./model";
 
 interface GalleryProps {
   origin?: AssistantMessageItem;
+  pending?: boolean;
   files: readonly Artifact[];
   client: DaemonClient | null;
   agentId: string;
@@ -32,6 +35,40 @@ function imageMarkdown(path: string) {
     .map((segment) => encodeURIComponent(segment).replaceAll("(", "%28").replaceAll(")", "%29"))
     .join("/");
   return "![](" + source + ")";
+}
+
+function Snapshots({ html, previous }: { html: string; previous?: string }) {
+  const { t } = useTranslation();
+  const compact = useIsCompactFormFactor();
+  const [compare, setCompare] = useState(false);
+  const toggle = useStableEvent(() => setCompare((value) => !value));
+  return (
+    <>
+      {previous ? (
+        <Button size="sm" variant="ghost" onPress={toggle}>
+          {compare ? t("annotations.less") : t("settings.appearance.artifacts.compare")}
+        </Button>
+      ) : null}
+      {previous && compare ? (
+        <View style={compact ? styles.stack : styles.pair}>
+          <View style={styles.column}>
+            <Text style={styles.caption}>
+              {t("settings.appearance.artifacts.previousSnapshot")}
+            </Text>
+            <FileHtmlPreview html={previous} />
+          </View>
+          <View style={styles.column}>
+            <Text style={styles.caption}>{t("settings.appearance.artifacts.snapshot")}</Text>
+            <FileHtmlPreview html={html} />
+          </View>
+        </View>
+      ) : (
+        <View style={styles.preview}>
+          <HtmlViewer text={html} />
+        </View>
+      )}
+    </>
+  );
 }
 
 function ResultCard({ file, context }: { file: Artifact; context: GalleryProps }) {
@@ -90,11 +127,7 @@ function ResultCard({ file, context }: { file: Artifact; context: GalleryProps }
           {t("settings.appearance.artifacts.snapshot") + " · " + preview}
         </Button>
       ) : null}
-      {file.html && expanded ? (
-        <View style={styles.preview}>
-          <HtmlViewer text={file.html} />
-        </View>
-      ) : null}
+      {file.html && expanded ? <Snapshots html={file.html} previous={file.previousHtml} /> : null}
       <ArtifactAnnotation origin={context.origin} file={file} visited={visited} />
     </View>
   );
@@ -111,6 +144,11 @@ export function ArtifactGallery(props: GalleryProps) {
   const showMore = useStableEvent(() => setLimit(limit + PAGE_SIZE));
   return (
     <View style={styles.gallery}>
+      {props.pending ? (
+        <Text style={styles.caption} accessibilityLiveRegion="polite">
+          {t("settings.appearance.artifacts.generating")}
+        </Text>
+      ) : null}
       {props.files.slice(0, limit).map((file) => (
         <ResultCard key={JSON.stringify([file.sourceId, file.path])} file={file} context={props} />
       ))}
@@ -132,6 +170,9 @@ const styles = StyleSheet.create((theme) => ({
     overflow: "hidden",
   },
   preview: { height: 320 },
+  column: { flex: 1, minWidth: 0, gap: theme.spacing[1] },
+  stack: { height: 520, gap: theme.spacing[2], padding: theme.spacing[2] },
+  pair: { flexDirection: "row", height: 360, gap: theme.spacing[2], padding: theme.spacing[2] },
   row: {
     flexDirection: "row",
     alignItems: "center",

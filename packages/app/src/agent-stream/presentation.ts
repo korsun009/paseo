@@ -277,6 +277,7 @@ export function createStreamPresentation() {
           { tail: historyRows, head },
           result,
           input.artifactWorkspace,
+          active,
           (id) => liveGroupHosts.get(id) ?? retainedGroupHosts.get(id) ?? id,
         )
       : undefined;

@@ -3388,6 +3388,8 @@ export const ru: TranslationResources = {
       artifacts: {
         title: "Артефакты и аннотации",
         artifactsEnabled: "Показывать созданные файлы в чате",
+        compare: "Сравнить снимки",
+        previousSnapshot: "Прошлый снимок",
         autoRevealArtifactsEnabled:
           "Открывать новые результаты рядом с чатом, если панель свободна",
         snapshot: "На момент ответа",

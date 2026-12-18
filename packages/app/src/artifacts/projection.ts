@@ -1,6 +1,6 @@
 import { isTurnBoundary } from "@/agent-stream/turn-membership";
 import type { StreamItem } from "@/types/stream";
-import { collectArtifacts, type Artifact } from "./model";
+import { collectArtifacts, isGeneratingImage, type Artifact } from "./model";
 
 interface Lane {
   tail: StreamItem[];
@@ -18,13 +18,15 @@ function findHost(rows: readonly StreamItem[]) {
 interface Bundle {
   host: string;
   files: Artifact[];
+  pending?: boolean;
 }
 
-function bundle(rows: readonly StreamItem[], root: string): Bundle | undefined {
+function bundle(rows: readonly StreamItem[], root: string, live = false): Bundle | undefined {
   const files = collectArtifacts(rows, root);
-  if (!files.length) return;
+  const pending = live && rows.some(isGeneratingImage);
+  if (!files.length && !pending) return;
   const host = findHost(rows);
-  if (host) return { host: host.id, files };
+  if (host) return { host: host.id, files, pending: pending || undefined };
 }
 
 function indexTurns(rows: StreamItem[], root: string) {
@@ -46,21 +48,23 @@ export function createArtifactProjection() {
   let workspace: string | undefined;
   let indexed: ReturnType<typeof indexTurns> | undefined;
   const cache = new WeakMap<StreamItem, StreamItem>();
-  function decorate(row: StreamItem, files: Artifact[]): StreamItem {
+  function decorate(row: StreamItem, { files, pending }: Bundle): StreamItem {
     const prior = cache.get(row);
     if (
       prior?.artifacts?.length === files.length &&
+      prior.artifactPending === pending &&
       files.every((file, i) => {
         const previous = prior.artifacts?.[i];
         return (
           previous?.path === file.path &&
           previous.sourceId === file.sourceId &&
-          previous.html === file.html
+          previous.html === file.html &&
+          previous.previousHtml === file.previousHtml
         );
       })
     )
       return prior;
-    const decorated = { ...row, artifacts: files };
+    const decorated = { ...row, artifacts: files, artifactPending: pending };
     cache.set(row, decorated);
     return decorated;
   }
@@ -68,20 +72,36 @@ export function createArtifactProjection() {
   let positions = new Map<string, number>();
   let decoratedTail: StreamItem[] | undefined;
   let priorDecorations = new Map<number, StreamItem>();
-  return (input: Lane, display: Lane, root: string, groupHost: (id: string) => string): Lane => {
+  return (
+    input: Lane,
+    display: Lane,
+    root: string,
+    live: boolean,
+    groupHost: (id: string) => string,
+  ): Lane => {
     if (source !== input.tail || workspace !== root || !indexed) {
       indexed = indexTurns(input.tail, root);
       source = input.tail;
       workspace = root;
     }
-    const hosts = new Map<string, Artifact[]>();
+    const hosts = new Map<string, Bundle>();
+    // Only compare snapshots that belong to this projection. Never read a
+    // mutable workspace path to reconstruct what an earlier turn displayed.
+    const versions = new Map<string, string>();
     function add(entry: Bundle | undefined) {
-      if (entry) hosts.set(groupHost(entry.host), entry.files);
+      if (!entry) return;
+      const files = entry.files.map((file) => {
+        if (file.inline || !file.html) return file;
+        const previousHtml = versions.get(file.path);
+        versions.set(file.path, file.html);
+        return previousHtml && previousHtml !== file.html ? { ...file, previousHtml } : file;
+      });
+      hosts.set(groupHost(entry.host), { ...entry, files });
     }
     for (const entry of indexed.closed) add(entry);
     const active = indexTurns([...indexed.last, ...input.head], root);
     for (const entry of active.closed) add(entry);
-    add(bundle(active.last, root));
+    add(bundle(active.last, root, live));
     if (!hosts.size) return display;
     // Live updates must not scan the retained timeline or copy every row.
     if (previousTail !== display.tail) {

@@ -70,6 +70,51 @@ describe("workspace artifacts", () => {
     };
     expect(collectArtifacts([write, edit], root)[0]?.html).toBeUndefined();
   });
+  it("projects all confirmed files in a multi-file edit and retracts deleted ones", () => {
+    const page = call(null, "write");
+    page.payload.data.detail = { type: "write", filePath: "old.html", content: "gone" };
+    const edit = call(null, "apply_patch");
+    edit.payload.data.provider = "codex";
+    edit.payload.data.detail = {
+      type: "edit",
+      filePath: "old.html",
+      unifiedDiff: [
+        "diff --git a/old.html b/old.html",
+        "--- a/old.html",
+        "+++ /dev/null",
+        "@@ -1 +0,0 @@",
+        "-gone",
+        "diff --git a/src/file.ts b/src/file.ts",
+        "--- a/src/file.ts",
+        "+++ b/src/file.ts",
+        "@@ -1 +1 @@",
+        "--- a/fake.html",
+        "+++ b/fake.html",
+        "diff --git a/отчёт 1.html b/отчёт 1.html",
+        "--- /dev/null",
+        "+++ b/отчёт 1.html",
+        "@@ -0,0 +1 @@",
+        "+<html>ok</html>",
+        "diff --git a/cover.png b/cover.png",
+        "--- /dev/null",
+        "+++ b/cover.png",
+      ].join("\n"),
+    };
+    const output = collectArtifacts([page, edit], root);
+    expect(output.map((f) => f.path)).toEqual(["отчёт 1.html", "cover.png"]);
+    expect(output[0]?.html).toBe("<html>ok</html>\n");
+    expect(collectArtifacts([page], root)[0]?.html).toBe("gone");
+  });
+  it("does not decode additional paths from hunk text or filenames outside the workspace", () => {
+    const edit = call(null, "apply_patch");
+    edit.payload.data.detail = {
+      type: "edit",
+      filePath: "a.txt",
+      unifiedDiff:
+        "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-xx\n+++ b/fake.png\ndiff --git a/../b.png b/../b.png\n--- /dev/null\n+++ b/../b.png",
+    };
+    expect(collectArtifacts([edit], root)).toEqual([]);
+  });
   it("uses the immutable Pi result, not latest.png or prompt text", () => {
     expect(collectArtifacts([call(result)], root).map((a) => a.path)).toEqual([
       ".pi/openai-codex-images/ig_a.png",

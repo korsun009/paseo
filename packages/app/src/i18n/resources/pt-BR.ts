@@ -3336,6 +3336,8 @@ export const ptBR: TranslationResources = {
       artifacts: {
         title: "Artefatos e anotações",
         artifactsEnabled: "Mostrar arquivos gerados na conversa",
+        compare: "Comparar versões",
+        previousSnapshot: "Versão anterior",
         autoRevealArtifactsEnabled:
           "Abrir resultados ao lado da conversa se o painel estiver livre",
         snapshot: "No momento da resposta",

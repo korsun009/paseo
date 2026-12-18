@@ -142,6 +142,55 @@ function rows(result: { tail: StreamItem[]; head: StreamItem[] }): StreamItem[] 
 }
 
 describe("artifact presentation", () => {
+  it("compares only available writes to the same file within loaded history", () => {
+    function turn(id: string, path: string, content: string): StreamItem[] {
+      const write = toolCall(id, "write");
+      if (write.payload.source !== "agent") throw new Error("expected an agent tool");
+      write.payload.data.detail = { type: "write", filePath: path, content };
+      return [
+        { kind: "user_message", id: "u" + id, timestamp: new Date(), text: "report" },
+        write,
+        { kind: "assistant_message", id: "r" + id, timestamp: new Date(), text: "Done" },
+      ];
+    }
+    const present = createStreamPresentation();
+    const first = turn("1", "page.html", "old");
+    const last = turn("2", "page.html", "new");
+    const tail = [...first, ...turn("3", "other.html", "unrelated"), ...last];
+    const options = {
+      ...presentationOptions,
+      isTurnActive: false,
+      tail,
+      head: [],
+      transform: undefined,
+      artifactWorkspace: "/work",
+    };
+    const row = present(options).tail.at(-1);
+    expect(row?.artifacts?.[0]).toMatchObject({ html: "new", previousHtml: "old" });
+    expect(present(options).tail.at(-1)).toBe(row);
+    expect(
+      present({ ...options, tail: last }).tail.at(-1)?.artifacts?.[0]?.previousHtml,
+    ).toBeUndefined();
+    expect(
+      present({ ...options, tail: first, head: last }).head.at(-1)?.artifacts?.[0]?.previousHtml,
+    ).toBe("old");
+  });
+  it("shows a generation indicator only while the current turn is producing an image", () => {
+    const generate = toolCall("paint", "imagegen");
+    if (generate.payload.source !== "agent") throw new Error("expected an agent tool");
+    generate.payload.data.status = "running";
+    const input = {
+      ...presentationOptions,
+      tail: [],
+      head: [generate],
+      transform: undefined,
+      artifactWorkspace: "/work",
+    };
+    const present = createStreamPresentation();
+    expect(present(input).head[0]?.artifactPending).toBe(true);
+    expect(present({ ...input, isTurnActive: false }).head[0]?.artifactPending).toBeUndefined();
+    expect(present({ ...input, artifactWorkspace: undefined }).head[0]).toBe(generate);
+  });
   it("keeps authored files visible through folding and respects the switch without changing history", () => {
     const present = createStreamPresentation();
     const write = toolCall("report", "write");

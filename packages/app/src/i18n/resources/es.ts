@@ -3354,6 +3354,8 @@ export const es: TranslationResources = {
       artifacts: {
         title: "Artefactos y anotaciones",
         artifactsEnabled: "Mostrar archivos generados en el chat",
+        compare: "Comparar versiones",
+        previousSnapshot: "Versión anterior",
         autoRevealArtifactsEnabled: "Abrir los resultados junto al chat si el panel está libre",
         snapshot: "Al responder",
         comment: "Comentar el resultado",

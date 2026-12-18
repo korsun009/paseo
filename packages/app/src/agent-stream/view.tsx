@@ -1099,11 +1099,12 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     const renderStreamItem = useCallback<RenderStreamItem>(
       (item, layoutItem) => {
         const rendered = renderStreamItemContent(item, layoutItem);
-        const content = item.artifacts?.length ? (
+        const content = item.artifacts ? (
           <>
             {rendered}
             <ArtifactGallery
               files={item.artifacts}
+              pending={item.artifactPending}
               origin={item.kind === "assistant_message" ? item : undefined}
               client={client}
               agentId={agentId}

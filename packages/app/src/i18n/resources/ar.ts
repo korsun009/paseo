@@ -3345,6 +3345,8 @@ export const ar: TranslationResources = {
       artifacts: {
         title: "المخرجات والتعليقات",
         artifactsEnabled: "عرض الملفات المُنشأة في المحادثة",
+        compare: "مقارنة اللقطات",
+        previousSnapshot: "اللقطة السابقة",
         autoRevealArtifactsEnabled: "فتح النتائج بجانب المحادثة إذا كانت اللوحة متاحة",
         snapshot: "وقت الرد",
         comment: "التعليق على النتيجة",

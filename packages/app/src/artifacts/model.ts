@@ -1,4 +1,5 @@
-import type { StreamItem } from "@/types/stream";
+import type { AgentToolCallData, StreamItem } from "@/types/stream";
+import { editOutputs, type Output } from "./patch";
 import { inlineDocuments } from "./inline";
 
 export interface Artifact {
@@ -6,6 +7,7 @@ export interface Artifact {
   sourceId: string;
   image: boolean;
   html?: string;
+  previousHtml?: string;
   inline?: boolean;
 }
 
@@ -16,6 +18,15 @@ const IGNORE =
   /^(node_modules|__pycache__|vendor|coverage|\.git|\.cache|\.env.*|latest\.png|Thumbs\.db)$/i;
 const GENERATOR = /^(?:imagegen|image_gen|generate_image|image_generation|images_generate)$/i;
 const MAX_OUTPUTS = 32;
+
+export function isGeneratingImage(row: StreamItem) {
+  return (
+    row.kind === "tool_call" &&
+    row.payload.source === "agent" &&
+    row.payload.data.status === "running" &&
+    GENERATOR.test(row.payload.data.name)
+  );
+}
 
 // Treat provider paths as hints, not permission to load arbitrary files. Existing
 // workspace file APIs remain responsible for authorization and symlink checks.
@@ -97,16 +108,12 @@ function alreadyRendered(items: readonly StreamItem[], path: string, callId: str
   });
 }
 
-function snapshot(item: StreamItem, path: string) {
-  if (item.kind !== "tool_call" || item.payload.source !== "agent" || !/\.html?$/i.test(path))
-    return;
-  const { detail } = item.payload.data;
-  if (
-    detail.type === "write" &&
-    typeof detail.content === "string" &&
-    detail.content.length <= 512 * 1024
-  )
-    return detail.content;
+function outputs({ name, detail }: AgentToolCallData): Output[] {
+  if (detail.type === "write") return [{ path: detail.filePath, content: detail.content }];
+  if (detail.type === "edit") return editOutputs(detail);
+  if (detail.type === "unknown" && GENERATOR.test(name))
+    return generatedPaths(detail.output).map((path) => ({ path, generated: true }));
+  return [];
 }
 
 function appendInlineDocuments(items: readonly StreamItem[], files: Artifact[]) {
@@ -131,30 +138,29 @@ export function collectArtifacts(items: readonly StreamItem[], root: string): Ar
   const results = new Map<string, Artifact>();
   for (const item of items) {
     if (item.kind !== "tool_call" || item.payload.source !== "agent") continue;
-    const { status, detail, name, callId } = item.payload.data;
-    if (status !== "completed") continue;
-    const generated = detail.type === "unknown" && GENERATOR.test(name);
-    let candidates: string[] = [];
-    if (detail.type === "write" || detail.type === "edit") candidates = [detail.filePath];
-    else if (generated && detail.type === "unknown") candidates = generatedPaths(detail.output);
-    for (const raw of candidates) {
-      if (typeof raw !== "string") continue;
-      const path = relativeArtifactPath(raw, root);
+    const data = item.payload.data;
+    if (data.status !== "completed") continue;
+    for (const output of outputs(data)) {
+      const path = relativeArtifactPath(output.path, root);
       if (!path) continue;
+      if (output.removed) {
+        results.delete(path);
+        continue;
+      }
+      if (results.size >= MAX_OUTPUTS && !results.has(path)) continue;
       const image = IMAGE.test(path);
-      if (generated && !image) continue;
-      if (image && alreadyRendered(items, path, callId)) continue;
-      const html = snapshot(item, path);
+      if (output.generated && !image) continue;
+      if (image && alreadyRendered(items, path, data.callId)) continue;
+      const html =
+        /\.html?$/i.test(path) &&
+        output.content !== undefined &&
+        output.content.length <= 512 * 1024
+          ? output.content
+          : undefined;
       results.set(path, { sourceId: item.id, path, image, html });
-      if (results.size === MAX_OUTPUTS) break;
     }
-    if (results.size === MAX_OUTPUTS) break;
   }
   const files = Array.from(results.values());
   appendInlineDocuments(items, files);
-  // An HTML write often ships a whole asset directory. Don't mount dozens
-  // of unrelated image decoders for that turn.
-  return files.some((f) => /\.html?$/i.test(f.path))
-    ? files.filter((f) => !f.image || f.path.startsWith(".pi/"))
-    : files;
+  return files;
 }

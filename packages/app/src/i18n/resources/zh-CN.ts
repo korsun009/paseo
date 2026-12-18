@@ -3248,6 +3248,8 @@ export const zhCN: TranslationResources = {
       artifacts: {
         title: "产物与批注",
         artifactsEnabled: "在聊天中显示生成的文件",
+        compare: "比较快照",
+        previousSnapshot: "上一个快照",
         autoRevealArtifactsEnabled: "面板空闲时在聊天旁打开新结果",
         snapshot: "回复时的版本",
         comment: "评论此结果",

@@ -86,6 +86,7 @@ function createAssistantItemId(
 
 export type StreamItem = {
   turnMetrics?: AgentMetric[];
+  artifactPending?: boolean;
   artifacts?: readonly import("@/artifacts/model").Artifact[];
 } & (
   | UserMessageItem

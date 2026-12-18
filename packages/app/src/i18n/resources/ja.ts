@@ -3315,6 +3315,8 @@ export const ja: TranslationResources = {
       artifacts: {
         title: "成果物と注釈",
         artifactsEnabled: "生成したファイルをチャットに表示",
+        compare: "スナップショットを比較",
+        previousSnapshot: "前のスナップショット",
         autoRevealArtifactsEnabled: "パネルが空いていればチャットの横に新しい結果を開く",
         snapshot: "返信時点",
         comment: "結果にコメント",

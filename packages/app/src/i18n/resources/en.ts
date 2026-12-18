@@ -3446,6 +3446,8 @@ export const en = {
       artifacts: {
         title: "Artifacts and annotations",
         artifactsEnabled: "Show generated files in chat",
+        compare: "Compare snapshots",
+        previousSnapshot: "Previous snapshot",
         autoRevealArtifactsEnabled: "Open new results beside the chat when the panel is free",
         snapshot: "At time of reply",
         comment: "Comment on this result",

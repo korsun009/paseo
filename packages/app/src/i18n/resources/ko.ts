@@ -3366,6 +3366,8 @@ export const ko: TranslationResources = {
       artifacts: {
         title: "결과물 및 주석",
         artifactsEnabled: "생성된 파일을 채팅에 표시",
+        compare: "스냅샷 비교",
+        previousSnapshot: "이전 스냅샷",
         autoRevealArtifactsEnabled: "패널이 비어 있으면 채팅 옆에 새 결과 열기",
         snapshot: "답변 당시",
         comment: "결과에 댓글 달기",
