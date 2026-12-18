@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filePanelCatalog } from "./catalog";
+import { filePanelCatalog, isPanelEnabled } from "./catalog";
 import { mediaType } from "./media-type";
 import { previewRows } from "./data-rows";
 import { resolveFilePanel, type FilePanelCandidate, type FilePanelFile } from "./resolve";
@@ -27,6 +27,15 @@ function panelId(file: FilePanelFile, candidates: readonly FilePanelCandidate[] 
 }
 
 describe("built-in file panels", () => {
+  it("uses the same built-in viewer gate on native and desktop without losing the source fallback", () => {
+    for (const panel of builtins) {
+      expect(isPanelEnabled(panel, true)).toBe(true);
+      const core = ["builtin:html", "builtin:markdown", "builtin:source", "builtin:image"].includes(
+        panel.id,
+      );
+      expect(isPanelEnabled(panel, false)).toBe(core);
+    }
+  });
   it("checks PDF MIME and magic bytes before enabling the browser viewer", () => {
     const bytes = new TextEncoder().encode("%PDF-1.7");
     expect(mediaType("pdf", bytes, "application/pdf")).toBe("application/pdf");

@@ -1,3 +1,4 @@
+import { nativeInflater } from "./inflater";
 export const MAX_ARCHIVE_BYTES = 16 * 1024 * 1024;
 
 export interface Entry {
@@ -136,7 +137,12 @@ async function inflate(bytes: Uint8Array, size: number, signal: AbortSignal) {
   return output;
 }
 
-export function officeReader(bytes: Uint8Array, entries: Entry[], signal: AbortSignal) {
+export function officeReader(
+  bytes: Uint8Array,
+  entries: Entry[],
+  signal: AbortSignal,
+  decode: typeof inflate = nativeInflater ?? inflate,
+) {
   const byPath = new Map(entries.map((entry) => [entry.path, entry]));
   let remaining = 6 * 1024 * 1024;
   return async (path: string) => {
@@ -147,7 +153,8 @@ export function officeReader(bytes: Uint8Array, entries: Entry[], signal: AbortS
     remaining -= Math.max(size, packed);
     if (remaining < 0 || size > 2 * 1024 * 1024 || size > packed * 200) throw new ArchiveLimit();
     const data = bytes.subarray(start, start + packed);
-    const raw = method === 0 ? data : await inflate(data, size, signal);
+    const raw = method === 0 ? data : await decode(data, size, signal);
+    if (signal.aborted) throw new InvalidArchive();
     if (raw.length !== size || checksum(raw) !== crc) throw new InvalidArchive();
     return new TextDecoder("utf-8", { fatal: true }).decode(raw);
   };

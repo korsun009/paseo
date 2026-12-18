@@ -7,6 +7,15 @@ export interface PreviewProps extends Pick<BuiltinFilePanelProps, "file"> {
 
 export const styles = StyleSheet.create((theme) => ({
   container: { flex: 1, minHeight: 0 },
+  failure: { flex: 1, justifyContent: "center", alignItems: "center" },
+  controls: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: theme.spacing[2],
+    padding: theme.spacing[2],
+  },
   bar: {
     flexDirection: "row",
     alignItems: "center",

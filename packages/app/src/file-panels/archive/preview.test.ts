@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { crc32, deflateRawSync } from "node:zlib";
+import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 import { it } from "vitest";
-import { ArchiveLimit, InvalidArchive, MAX_ARCHIVE_BYTES, readZip } from "./zip";
+import { ArchiveLimit, InvalidArchive, MAX_ARCHIVE_BYTES, readZip, officeReader } from "./zip";
 import { previewArchive } from "./preview";
 
 function archive(parts: Record<string, string>, compressed = false) {
@@ -160,6 +160,31 @@ it("does not follow external sheets or open other archive formats", async () => 
   for (const ext of ["xlsx", "7z", "docx", "pptx"]) {
     await assert.rejects(previewArchive(zip, ext, new AbortController().signal), InvalidArchive);
   }
+});
+
+it("constrains native inflate to one member, checks the result and discards late replies", async () => {
+  const text = "<document>ok</document>";
+  const zip = archive({ part: text }, true);
+  const controller = new AbortController();
+  const entries = readZip(zip);
+  let cap = 0;
+  const read = officeReader(zip, entries, controller.signal, async (data, max) => {
+    cap = max;
+    assert.equal(data.length, entries[0]!.packed);
+    return inflateRawSync(data, { maxOutputLength: max });
+  });
+  assert.equal(await read("part"), text);
+  assert.equal(cap, text.length);
+  const wrong = officeReader(
+    zip,
+    entries,
+    controller.signal,
+    async () => new Uint8Array(text.length),
+  );
+  await assert.rejects(wrong("part"), InvalidArchive);
+  const later = read("part");
+  controller.abort();
+  await assert.rejects(later);
 });
 
 it("stops a pending Office read on cancellation", async () => {

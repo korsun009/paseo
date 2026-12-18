@@ -16,13 +16,12 @@ interface Viewport {
 const MAX_EDGE = 900;
 const PIXEL_BUDGET = 4_000_000;
 
-function project({ width, height, camera, vertices }: Viewport) {
+function project({ width, height, camera, vertices }: Viewport, points: Float32Array) {
   const scale = 0.92 * Math.min(width, height) * camera.zoom;
   const c = Math.cos(camera.yaw);
   const s = Math.sin(camera.yaw);
   const cp = Math.cos(camera.pitch);
   const sp = Math.sin(camera.pitch);
-  const points = new Float32Array(vertices.length);
   for (let i = 0; i < vertices.length; i += 3) {
     const x = vertices[i];
     const y = vertices[i + 1];
@@ -32,10 +31,9 @@ function project({ width, height, camera, vertices }: Viewport) {
     points[i + 1] = height / 2 - scale * (cp * y - sp * rotated);
     points[i + 2] = scale * (sp * y + cp * rotated);
   }
-  return points;
 }
 
-interface Frame {
+export interface Frame {
   width: number;
   height: number;
   depth: Float32Array;
@@ -59,8 +57,7 @@ function bounds(view: { width: number; height: number }, p: Float32Array, i: num
 }
 
 // Count the exact loop bounds before allocating or touching the pixel buffers.
-function fits(view: Viewport, points: Float32Array) {
-  let remaining = PIXEL_BUDGET;
+function fits(view: Viewport, points: Float32Array, remaining: number) {
   for (let i = 0; i < points.length; i += 9) {
     const { left, right, top, bottom } = bounds(view, points, i);
     if (left > right || top > bottom) continue;
@@ -110,16 +107,18 @@ function face(frame: Frame, p: Float32Array, i: number) {
 
 // Reuse the depth and color buffers while dragging. On excessive overdraw
 // retry once at lower resolution, then stop even for fully overlapping faces.
-export function createRaster() {
+export function createRaster(pixelBudget = PIXEL_BUDGET) {
   let frame: Frame | undefined;
+  let points = new Float32Array(0);
   return function render(view: Viewport) {
+    if (points.length !== view.vertices.length) points = new Float32Array(view.vertices.length);
     const fit = Math.min(1, MAX_EDGE / Math.max(view.width, view.height));
     for (const factor of [fit, fit / 3]) {
       const width = Math.max(1, Math.round(view.width * factor));
       const height = Math.max(1, Math.round(view.height * factor));
       const viewport = { ...view, width, height };
-      const points = project(viewport);
-      if (!fits(viewport, points)) continue;
+      project(viewport, points);
+      if (!fits(viewport, points, pixelBudget)) continue;
       if (!frame || frame.width !== width || frame.height !== height) {
         frame = {
           width,

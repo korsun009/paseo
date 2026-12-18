@@ -1,3 +1,5 @@
+import { Buffer } from "buffer";
+
 export const MAX_MESH_BYTES = 2 * 1024 * 1024;
 export const MAX_TRIANGLES = 30_000;
 
@@ -155,11 +157,9 @@ function embedded(uri: unknown, size: number) {
   check(prefix !== null && uri.length - prefix[0].length === Math.ceil(size / 3) * 4);
   const encoded = uri.slice(prefix[0].length);
   check(/^[A-Za-z0-9+/]+={0,2}$/.test(encoded));
-  const decoded = atob(encoded);
-  check(decoded.length === size);
-  const bytes = new Uint8Array(size);
-  for (let i = 0; i < size; i++) bytes[i] = decoded.charCodeAt(i);
-  return new DataView(bytes.buffer);
+  const bytes = Buffer.from(encoded, "base64");
+  check(bytes.byteLength === size);
+  return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 }
 
 function bufferData(uri: unknown, size: number, bin?: DataView) {

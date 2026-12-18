@@ -91,6 +91,16 @@ export interface PluginFilePanel {
 }
 export type FilePanel = RenderingFilePanel | PluginFilePanel | SourceFilePanel;
 
+export function isPanelEnabled(panel: FilePanel, artifacts: boolean) {
+  if (artifacts || !panel.builtin) return true;
+  return (
+    panel.id === "builtin:markdown" ||
+    panel.id === "builtin:html" ||
+    panel.id === "builtin:image" ||
+    panel.id === "builtin:source"
+  );
+}
+
 export function hostFilePanels(plugins: readonly InstalledPlugin[]): readonly FilePanel[] {
   return filePanelCatalog<PluginFilePanel>(
     plugins.flatMap((plugin) =>
