@@ -805,6 +805,38 @@ describe("dispatchComposerAgentMessage", () => {
     expect(client.calls[0]?.options.images).toBeUndefined();
   });
 
+  it.each([true, false])(
+    "delivers browser HTML once and only uploads a screenshot when present (%s)",
+    async (includeImage) => {
+      const client = createFakeSendClient();
+      const browser = browserElementWorkspaceAttachment();
+      browser.attachment.formatted = "Comment: change this\nHTML: <button>Save</button>";
+      if (includeImage) browser.attachment.screenshot = imageMetadata;
+      await dispatchComposerAgentMessage({
+        client,
+        agentId: "agent",
+        text: "",
+        clientMessageId: "annotated",
+        attachments: [browser],
+        submission: createFakeStream(),
+        uploadImages: passthroughUploadImages,
+      });
+      expect(client.calls).toHaveLength(1);
+      const options = client.calls[0]!.options;
+      const title = "Browser element · button";
+      const text = {
+        type: "text",
+        mimeType: "text/plain",
+        title,
+        text: browser.attachment.formatted,
+      };
+      expect(options.attachments).toEqual([
+        text,
+        ...(includeImage ? await passthroughUploadImages([imageMetadata]) : []),
+      ]);
+      expect(options.messageId).toBe("annotated");
+    },
+  );
   it("serializes browser_element workspace attachments as text attachments at the wire boundary", async () => {
     const client = createFakeSendClient();
     const stream = createFakeStream();
