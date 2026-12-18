@@ -50,6 +50,19 @@ async function resolveAndroidAppThemeItems(): Promise<Record<string, string>> {
 }
 
 describe("Android app config", () => {
+  it("isolates the fork from the Play Store package and its notification credentials", async () => {
+    const original = process.env.APP_VARIANT;
+    try {
+      process.env.APP_VARIANT = "kor";
+      const { exp } = await getPrebuildConfigAsync(__dirname, { platforms: ["android"] });
+      expect(exp.android.package).toBe("sh.paseo.kor");
+      expect(exp.android.googleServicesFile).toBeUndefined();
+      expect(exp.name).toBe("Paseo kor");
+    } finally {
+      if (original === undefined) delete process.env.APP_VARIANT;
+      else process.env.APP_VARIANT = original;
+    }
+  });
   afterEach(() => {
     if (originalFdroidFlag === undefined) {
       delete process.env.PASEO_FDROID_BUILD;

@@ -95,6 +95,10 @@ function resolveVariant(appVariant, isAndroidNightly) {
   }
 
   const variants = {
+    kor: {
+      name: "Paseo kor",
+      packageId: "sh.paseo.kor",
+    },
     production: {
       name: "Paseo",
       packageId: "sh.paseo",

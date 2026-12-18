@@ -131,6 +131,25 @@ The older `android`, `android:development`, and `ios` commands remain aliases fo
 `android:production` still builds and installs a release through Expo; use `build:apk` when you
 need an artifact. `android:clear` removes the generated Android project.
 
+For a local **Paseo kor** build, do not use the dogfood scripts above: they explicitly select
+the production app ID. In a clean build directory with dependencies installed, keep the same
+variant for prebuild and Gradle so native registration and the bundled Expo config agree:
+
+```bash
+npm run build:app-deps
+cd packages/app
+export APP_VARIANT=kor NODE_ENV=production
+npx expo prebuild --platform android --no-install
+cd android
+./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --max-workers=1 -Dorg.gradle.parallel=false
+```
+
+The resulting APK is in `app/build/outputs/apk/release/`. Verify the ID is `sh.paseo.kor`
+before installing. It has separate storage and no production Google Services configuration.
+Android updates of this variant must use the same signing key. A local debug signature is
+for testing only. On Windows, use `gradlew.bat` and a single real drive path throughout:
+mixing a substituted drive with its canonical path breaks React Native codegen.
+
 Run `npm run test:android --workspace=@getpaseo/app` explicitly with a local Android toolchain to prebuild Android and run native module unit tests. Ordinary CI does not prebuild Android or run these tests.
 
 With an emulator or device connected, run the hardware keyboard's window-dispatch regression tests
