@@ -58,7 +58,14 @@ import {
   useWorkspaceAttachmentsStore,
 } from "@/attachments/workspace-attachments-store";
 import type { AttachmentMetadata, BrowserElementAttachment } from "@/attachments/types";
-import { persistAttachmentFromDataUrl } from "@/attachments/service";
+import { deleteAttachments, persistAttachmentFromDataUrl } from "@/attachments/service";
+import { useAppSettings } from "@/hooks/use-settings";
+import { useStableEvent } from "@/hooks/use-stable-event";
+import {
+  annotationCaptureMode,
+  captureAnnotation,
+  safeAnnotationSelection,
+} from "./annotation.electron";
 import { WORKSPACE_SECONDARY_HEADER_HEIGHT } from "@/constants/layout";
 import { defaultHostAppearance, resolveHostIcon } from "@/hosts/appearance";
 import { HostIconGlyph } from "@/hosts/host-icon-glyph";
@@ -117,6 +124,19 @@ type ElectronWebview = HTMLElement & {
 interface BrowserElementAnnotation {
   comment: string;
 }
+
+interface AnnotationDraft {
+  selection: BrowserElementSelection;
+  enhanced: boolean;
+  status: "capturing" | "ready" | "failed" | "saving";
+  image?: string;
+}
+
+// Keep guest identity local. Restoring an old draft must never bind it to a new document.
+const annotationAnchors = new WeakMap<
+  BrowserElementAttachment,
+  { anchor: string; browserId: string; partition: string | null }
+>();
 
 type DeviceSizeId =
   | "responsive"
@@ -340,24 +360,20 @@ function ignoreWebviewJavaScriptError() {}
 
 interface BrowserAnnotationMarker {
   index: number;
-  selector: string;
+  anchor: string;
 }
 
 // Draws numbered badges over annotated elements inside the guest page. The
-// overlay is a fixed, pointer-events:none layer that re-measures element rects
-// on scroll/resize via rAF. Markers are matched by the CSS selector captured at
-// annotation time; unmatched selectors are simply skipped.
+// overlay remeasures the original guest node and skips recycled or detached nodes.
 function buildAnnotationMarkerScript(markers: readonly BrowserAnnotationMarker[]): string {
-  const payload = JSON.stringify(
-    markers.map((marker) => ({ index: marker.index, selector: marker.selector })),
-  );
+  const payload = JSON.stringify(markers);
   return `
     (function() {
       var markers = ${payload};
       if (window.__paseoAnnotationMarkers) { window.__paseoAnnotationMarkers.update(markers); return true; }
       var host = document.createElement('div');
       host.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;z-index:2147483646;pointer-events:none;';
-      (document.body || document.documentElement).appendChild(host);
+      document.documentElement.appendChild(host);
       var badges = [];
       var current = markers;
       function clearBadges() {
@@ -365,14 +381,14 @@ function buildAnnotationMarkerScript(markers: readonly BrowserAnnotationMarker[]
         badges = [];
       }
       function reposition() {
+        if (!host.isConnected) return;
         clearBadges();
         for (var i = 0; i < current.length; i++) {
           var m = current[i];
-          var el = null;
-          try { el = document.querySelector(m.selector); } catch (e) { el = null; }
+          var el = window.__paseoAnchors?.get(m.anchor)?.(false);
           if (!el) continue;
           var rect = el.getBoundingClientRect();
-          if (rect.width === 0 && rect.height === 0) continue;
+          if (!rect.width || !rect.height || rect.bottom <= 0 || rect.right <= 0 || rect.top >= innerHeight || rect.left >= innerWidth) continue;
           var badge = document.createElement('div');
           badge.textContent = String(m.index);
           badge.style.cssText = 'position:fixed;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#2563eb;color:#fff;font:600 11px/18px -apple-system,system-ui,sans-serif;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,0.4);pointer-events:none;box-sizing:border-box;';
@@ -390,9 +406,18 @@ function buildAnnotationMarkerScript(markers: readonly BrowserAnnotationMarker[]
       }
       window.addEventListener('scroll', schedule, true);
       window.addEventListener('resize', schedule, true);
+      var observer = new MutationObserver(function(records) {
+        if (records.some(function(change) { return !host.contains(change.target); })) schedule();
+      });
+      observer.observe(document.documentElement, {subtree:true, childList:true, characterData:true, attributes:true});
+      document.fonts.addEventListener('loadingdone',schedule);
       window.__paseoAnnotationMarkers = {
+        hide: function(token) { host.hidden = true; host.dataset.capture = token; },
+        show: function(token) { if (host.dataset.capture === token) host.hidden = false; },
         update: function(next) { current = next; schedule(); },
         destroy: function() {
+          observer.disconnect();
+          document.fonts.removeEventListener('loadingdone',schedule);
           window.removeEventListener('scroll', schedule, true);
           window.removeEventListener('resize', schedule, true);
           clearBadges();
@@ -865,10 +890,30 @@ export function BrowserPane({
   const toast = useToast();
   const toastRef = useRef(toast);
   toastRef.current = toast;
-  const [pendingSelection, setPendingSelection] = useState<BrowserElementSelection | null>(null);
-  // Screenshot is captured at selection time (overlay already torn down, no
-  // scroll drift) and reused when the annotation card is submitted.
-  const pendingScreenshotRef = useRef<AttachmentMetadata | undefined>(undefined);
+  const { settings, isLoading: loadingSettings, error: settingsError } = useAppSettings();
+  const settingsRef = useRef({ settings, ready: !loadingSettings && !settingsError });
+  settingsRef.current = { settings, ready: !loadingSettings && !settingsError };
+  const [draft, setDraft] = useState<AnnotationDraft | null>(null);
+  const draftRef = useRef<AnnotationDraft | null>(null);
+  const replaceDraft = useCallback((next: AnnotationDraft | null) => {
+    draftRef.current = next;
+    setDraft(next);
+  }, []);
+  const cancelAnnotation = useCallback(() => replaceDraft(null), [replaceDraft]);
+  const pendingAnchor = draft?.selection.anchor;
+  useEffect(() => {
+    const webview = webviewRef.current;
+    if (!pendingAnchor || !webview) return;
+    return () => {
+      void executeWebviewJavaScript(
+        webview,
+        `if (window.__paseoFrameGuard?.token === ${JSON.stringify(pendingAnchor)}) {
+          window.__paseoFrameGuard.disconnect();
+          window.__paseoFrameGuard = null;
+        }`,
+      ).catch(ignoreWebviewJavaScriptError);
+    };
+  }, [pendingAnchor]);
   const [draftUrl, setDraftUrl] = useState(
     browser?.url === "about:blank" ? "" : (browser?.url ?? ""),
   );
@@ -877,9 +922,15 @@ export function BrowserPane({
     [cwd, serverId, workspaceId],
   );
   const workspaceAttachments = useWorkspaceAttachments(workspaceAttachmentScopeKey ?? "");
-  const setWorkspaceAttachments = useWorkspaceAttachmentsStore(
-    (state) => state.setWorkspaceAttachments,
+  const addWorkspaceAttachment = useWorkspaceAttachmentsStore(
+    (state) => state.addWorkspaceAttachment,
   );
+  useEffect(() => {
+    return () => {
+      selectorControllerRef.current?.cancel();
+      cancelAnnotation();
+    };
+  }, [workspaceAttachmentScopeKey, cancelAnnotation]);
   const titleStyle = useMemo(
     () => [styles.unavailableTitle, { color: theme.colors.foreground }],
     [theme.colors.foreground],
@@ -1026,6 +1077,7 @@ export function BrowserPane({
 
     const handleStartLoading = () => {
       selectorControllerRef.current?.stopForWebview(webview);
+      cancelAnnotation();
       updateBrowser(browserId, { isLoading: true, lastError: null });
       syncNavigationState({ syncUrl: false });
     };
@@ -1043,6 +1095,8 @@ export function BrowserPane({
         typeof (event as Event & { url?: unknown }).url === "string"
           ? ((event as Event & { url?: string }).url ?? "")
           : (webview.getURL?.() ?? webview.getAttribute("src") ?? "");
+      selectorControllerRef.current?.stopForWebview(webview);
+      cancelAnnotation();
       const normalized = normalizeWorkspaceBrowserUrl(nextUrl);
       const previousUrl = browserRef.current?.url ?? initialUrlRef.current;
       pendingNavigationUrlRef.current = null;
@@ -1167,6 +1221,8 @@ export function BrowserPane({
         removeResidentBrowserWebview(browserIdRef.current);
       }
       selectorControllerRef.current?.stopForWebview(webview);
+      cancelAnnotation();
+      clearAnnotationMarkers(webview);
       if (webviewRef.current === webview) {
         webviewRef.current = null;
       }
@@ -1180,6 +1236,8 @@ export function BrowserPane({
       return;
     }
     if (!isPresented) {
+      selectorControllerRef.current?.stopForWebview(webview);
+      cancelAnnotation();
       releaseResidentBrowserWebview(browserId, webview);
       return;
     }
@@ -1197,7 +1255,7 @@ export function BrowserPane({
     } else {
       rememberResolvedBrowserWebviewSize(browserId, webview);
     }
-  }, [browserId, browserViewport, isPresented]);
+  }, [browserId, browserViewport, isPresented, cancelAnnotation]);
 
   const navigate = useCallback(
     (nextUrl: string) => {
@@ -1355,55 +1413,56 @@ export function BrowserPane({
     navigate(draftUrl);
   }, [draftUrl, navigate]);
 
-  const addElementAttachment = useCallback(
-    (
-      selection: BrowserElementSelection,
-      annotation: BrowserElementAnnotation,
-      screenshot?: AttachmentMetadata,
-    ) => {
-      if (!workspaceAttachmentScopeKey) {
-        return;
-      }
-      setWorkspaceAttachments({
-        scopeKey: workspaceAttachmentScopeKey,
-        attachments: [
-          ...workspaceAttachments,
-          {
-            kind: "browser_element",
-            attachment: buildBrowserElementAttachment(selection, annotation, screenshot),
-          },
-        ],
-      });
-    },
-    [setWorkspaceAttachments, workspaceAttachmentScopeKey, workspaceAttachments],
-  );
-
-  const captureElementScreenshot = useCallback(
-    async (selection: BrowserElementSelection): Promise<AttachmentMetadata | undefined> => {
-      const captureElement = getDesktopHost()?.browser?.captureElement;
-      if (typeof captureElement !== "function") {
-        return undefined;
-      }
-      const { x, y, width, height } = selection.boundingRect;
-      if (width <= 0 || height <= 0) {
-        return undefined;
-      }
-      try {
-        const dataUrl = await captureElement(browserIdRef.current, { x, y, width, height });
-        if (!dataUrl) {
-          return undefined;
+  const requestScreenshot = useCallback(
+    async (selection: BrowserElementSelection, enhanced: boolean) => {
+      const webview = webviewRef.current;
+      const browserKey = browserIdRef.current;
+      const operation: AnnotationDraft = { selection, enhanced, status: "capturing" };
+      replaceDraft(operation);
+      const isCurrent = () =>
+        draftRef.current === operation &&
+        webviewRef.current === webview &&
+        browserIdRef.current === browserKey &&
+        isPresentedRef.current;
+      const capture = getDesktopHost()?.browser?.captureElement;
+      const token = JSON.stringify(selection.anchor);
+      const request = JSON.stringify(crypto.randomUUID());
+      let image: string | null = null;
+      if (webview && capture && selection.anchor) {
+        try {
+          await executeWebviewJavaScript(
+            webview,
+            `(() => {
+            window.__paseoAnnotationMarkers?.hide(${request});
+            return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))));
+          })()`,
+          );
+          image = await captureAnnotation({
+            selection,
+            mode: enhanced ? "viewport" : "element",
+            isCurrent,
+            verify: async () =>
+              (await executeWebviewJavaScript(
+                webview,
+                `Boolean(window.__paseoAnchors?.get(${token})?.(${enhanced ? "'viewport'" : "true"}))`,
+              )) === true,
+            capture: (rect) => capture(browserKey, rect),
+          });
+        } catch {
+          // Keep the text review usable when a guest navigates or refuses capture.
+        } finally {
+          void executeWebviewJavaScript(
+            webview,
+            `window.__paseoAnnotationMarkers?.show(${request})`,
+          ).catch(ignoreWebviewJavaScriptError);
         }
-        return await persistAttachmentFromDataUrl({
-          dataUrl,
-          mimeType: "image/png",
-          fileName: `element-${selection.tag}.png`,
-        });
-      } catch (error) {
-        console.warn("[browser-pane] captureElement failed", error);
-        return undefined;
       }
+      if (isCurrent())
+        replaceDraft(
+          image ? { ...operation, status: "ready", image } : { ...operation, status: "failed" },
+        );
     },
-    [],
+    [replaceDraft],
   );
 
   const screenshotElementToClipboard = useCallback(
@@ -1463,34 +1522,82 @@ export function BrowserPane({
         void screenshotElementToClipboard(selection);
         return;
       }
-      pendingScreenshotRef.current = undefined;
-      setPendingSelection(selection);
-      void captureElementScreenshot(selection).then((screenshot) => {
-        pendingScreenshotRef.current = screenshot;
-        return undefined;
-      });
-    },
-    [captureElementScreenshot, screenshotElementToClipboard],
-  );
-
-  const submitAnnotation = useCallback(
-    (annotation: BrowserElementAnnotation) => {
-      const selection = pendingSelection;
-      const screenshot = pendingScreenshotRef.current;
-      pendingScreenshotRef.current = undefined;
-      setPendingSelection(null);
-      if (!selection) {
+      const { settings: current, ready } = settingsRef.current;
+      const enhanced = !ready || current.annotationsEnabled;
+      const target = safeAnnotationSelection(selection);
+      if (
+        annotationCaptureMode(enhanced, ready && current.annotationScreenshotsEnabled) === "none"
+      ) {
+        replaceDraft({ selection: target, enhanced, status: "ready" });
         return;
       }
-      addElementAttachment(selection, annotation, screenshot);
+      void requestScreenshot(target, enhanced);
     },
-    [addElementAttachment, pendingSelection],
+    [replaceDraft, requestScreenshot, screenshotElementToClipboard],
   );
 
-  const cancelAnnotation = useCallback(() => {
-    pendingScreenshotRef.current = undefined;
-    setPendingSelection(null);
-  }, []);
+  const handleCaptureScreenshot = useStableEvent(() => {
+    if (draft) void requestScreenshot(draft.selection, draft.enhanced);
+  });
+
+  const handleRemoveScreenshot = useStableEvent(() => {
+    if (draft) replaceDraft({ ...draft, status: "ready", image: undefined });
+  });
+
+  const submitAnnotation = useCallback(
+    async (annotation: BrowserElementAnnotation) => {
+      if (
+        !draft ||
+        draft !== draftRef.current ||
+        !workspaceAttachmentScopeKey ||
+        draft.status === "capturing" ||
+        draft.status === "saving"
+      )
+        return;
+      const { selection, image } = draft;
+      let screenshot: AttachmentMetadata | undefined;
+      if (image) {
+        const saving: AnnotationDraft = { ...draft, status: "saving" };
+        replaceDraft(saving);
+        try {
+          screenshot = await persistAttachmentFromDataUrl({
+            dataUrl: image,
+            mimeType: "image/png",
+            fileName: draft.enhanced ? "page.png" : `element-${selection.tag}.png`,
+          });
+        } catch {
+          if (draftRef.current === saving)
+            replaceDraft({ ...draft, status: "failed", image: undefined });
+          return;
+        }
+        if (draftRef.current !== saving) {
+          await deleteAttachments([screenshot]);
+          return;
+        }
+      }
+      const attachment = buildBrowserElementAttachment(selection, annotation, screenshot);
+      if (selection.anchor)
+        annotationAnchors.set(attachment, {
+          anchor: selection.anchor,
+          browserId,
+          partition: activePartition,
+        });
+      addWorkspaceAttachment({
+        scopeKey: workspaceAttachmentScopeKey,
+        attachment: { kind: "browser_element", attachment },
+      });
+      cancelAnnotation();
+    },
+    [
+      activePartition,
+      browserId,
+      addWorkspaceAttachment,
+      cancelAnnotation,
+      draft,
+      replaceDraft,
+      workspaceAttachmentScopeKey,
+    ],
+  );
 
   const showSelectorFailure = useCallback(
     (reason: "loading" | "timeout" | "unavailable") => {
@@ -1538,11 +1645,15 @@ export function BrowserPane({
         return;
       }
 
-      pendingScreenshotRef.current = undefined;
-      setPendingSelection(null);
+      cancelAnnotation();
       setSelectorMode(mode);
     },
-    [handleElementSelectorOutcome, showSelectorFailure, workspaceAttachmentScopeKey],
+    [
+      cancelAnnotation,
+      handleElementSelectorOutcome,
+      showSelectorFailure,
+      workspaceAttachmentScopeKey,
+    ],
   );
 
   const cancelElementSelector = useCallback(() => {
@@ -1555,7 +1666,6 @@ export function BrowserPane({
     if (!currentPageUrl) {
       return [];
     }
-    const normalizedCurrent = normalizeWorkspaceBrowserUrl(currentPageUrl);
     const markers: BrowserAnnotationMarker[] = [];
     let index = 0;
     for (const attachment of workspaceAttachments) {
@@ -1563,13 +1673,12 @@ export function BrowserPane({
         continue;
       }
       index += 1;
-      if (normalizeWorkspaceBrowserUrl(attachment.attachment.url) !== normalizedCurrent) {
-        continue;
-      }
-      markers.push({ index, selector: attachment.attachment.selector });
+      const local = annotationAnchors.get(attachment.attachment);
+      if (!local || local.browserId !== browserId || local.partition !== activePartition) continue;
+      markers.push({ index, anchor: local.anchor });
     }
     return markers;
-  }, [currentPageUrl, workspaceAttachments]);
+  }, [activePartition, browserId, currentPageUrl, workspaceAttachments]);
 
   const markersKey = useMemo(() => JSON.stringify(annotationMarkers), [annotationMarkers]);
   annotationMarkersRef.current = annotationMarkers;
@@ -1885,10 +1994,13 @@ export function BrowserPane({
               ref: setWebviewHostNode,
               style: webviewHostStyle,
             })}
-            {pendingSelection ? (
+            {draft && isPresented ? (
               <BrowserElementAnnotationCard
+                key={draft.selection.anchor}
                 anchor={webviewClipRef.current}
-                selection={pendingSelection}
+                draft={draft}
+                onCapture={handleCaptureScreenshot}
+                onRemove={handleRemoveScreenshot}
                 onSubmit={submitAnnotation}
                 onCancel={cancelAnnotation}
               />
@@ -1904,17 +2016,25 @@ export function BrowserPane({
 
 function BrowserElementAnnotationCard({
   anchor,
-  selection,
+  draft,
+  onCapture,
+  onRemove,
   onSubmit,
   onCancel,
 }: {
   anchor: HTMLElement | null;
-  selection: BrowserElementSelection;
+  draft: AnnotationDraft;
+  onCapture: () => void;
+  onRemove: () => void;
   onSubmit: (annotation: BrowserElementAnnotation) => void;
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
   const bounds = useElementBounds(anchor);
+  const { selection, image, status, enhanced } = draft;
+  const busy = status === "capturing" || status === "saving";
+  const showScreenshotAction = status !== "saving" && (enhanced || status === "capturing");
+  const canRemoveScreenshot = Boolean(image) || status === "capturing";
   const [comment, setComment] = useState("");
   const commentRef = useRef(comment);
   commentRef.current = comment;
@@ -1969,6 +2089,39 @@ function BrowserElementAnnotationCard({
         <Text numberOfLines={1} style={styles.annotationElement}>
           {elementLabel}
         </Text>
+        {enhanced ? (
+          <Text numberOfLines={2} style={styles.annotationElement}>
+            {truncateText(selection.outerHTML, 800)}
+          </Text>
+        ) : null}
+        {enhanced && image
+          ? createElement("img", {
+              src: image,
+              alt: elementLabel,
+              style: { width: "100%", height: 110, objectFit: "contain" },
+            })
+          : null}
+        {status === "failed" ? (
+          <Text style={styles.annotationElement}>
+            {t("workspace.browser.annotate.captureFailed", {
+              defaultValue:
+                "Screenshot unavailable or page changed. Select again or continue without an image.",
+            })}
+          </Text>
+        ) : null}
+        {busy ? <ThemedLoadingSpinner size={16} uniProps={deviceMutedIconMapping} /> : null}
+        {showScreenshotAction && canRemoveScreenshot ? (
+          <Button variant="ghost" onPress={onRemove}>
+            {t("workspace.browser.annotate.removeScreenshot", {
+              defaultValue: "Continue without screenshot",
+            })}
+          </Button>
+        ) : null}
+        {showScreenshotAction && !canRemoveScreenshot ? (
+          <Button variant="ghost" onPress={onCapture}>
+            {t("workspace.browser.annotate.addScreenshot", { defaultValue: "Add screenshot" })}
+          </Button>
+        ) : null}
         <FormTextInput
           accessibilityLabel={t("workspace.browser.annotate.placeholder")}
           autoFocus
@@ -1982,7 +2135,7 @@ function BrowserElementAnnotationCard({
           <Button variant="ghost" onPress={onCancel}>
             {t("workspace.browser.annotate.cancel")}
           </Button>
-          <Button variant="default" onPress={handleSubmit}>
+          <Button variant="default" disabled={busy} onPress={handleSubmit}>
             {t("workspace.browser.annotate.submit")}
           </Button>
         </View>

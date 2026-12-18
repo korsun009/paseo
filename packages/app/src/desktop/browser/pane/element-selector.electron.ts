@@ -1,7 +1,11 @@
 import type { BrowserElementAttachment } from "@/attachments/types";
+import type { AnnotationViewport } from "./annotation.electron";
 
 export type BrowserElementSelection = Omit<BrowserElementAttachment, "formatted" | "comment"> & {
   attributes?: Record<string, string>;
+  anchor?: string;
+  viewport?: AnnotationViewport;
+  visibleContent?: unknown;
 };
 
 export type ElementSelectorMode = "annotate" | "screenshot";
@@ -42,6 +46,7 @@ export interface ElementSelectorRuntime {
   install(
     webview: ElementSelectorWebview,
     sessionToken: string,
+    mode: ElementSelectorMode,
   ): Promise<"installed" | "loading" | "unavailable">;
   watch(
     webview: ElementSelectorWebview,
@@ -101,6 +106,12 @@ function readSelectorInstallation(
   return Reflect.get(value, "reason") === "document-loading" ? "loading" : "unavailable";
 }
 
+function hasFiniteBounds(
+  rect: BrowserElementSelection["boundingRect"] | null | undefined,
+): boolean {
+  return [rect?.x, rect?.y, rect?.width, rect?.height].every(Number.isFinite);
+}
+
 function startSelectorResultPolling(input: {
   webview: ElementSelectorWebview;
   sessionToken: string;
@@ -123,9 +134,15 @@ function startSelectorResultPolling(input: {
           webview,
           `JSON.stringify(window.__paseoSelectorResult?.__paseoSessionToken === ${token} ? window.__paseoSelectorResult : null)`,
         );
-        const result = typeof raw === "string" ? JSON.parse(raw) : null;
-        if (!result) {
+        if (stopped) return;
+        if (raw === "null") {
           schedule();
+          return;
+        }
+        const result = typeof raw === "string" && raw.length < 128_000 ? JSON.parse(raw) : null;
+        if (!result || typeof result !== "object" || Array.isArray(result)) {
+          clearWebviewSelector(webview, sessionToken);
+          onResult(null);
           return;
         }
         stopped = true;
@@ -133,10 +150,19 @@ function startSelectorResultPolling(input: {
           webview,
           `if (window.__paseoSelectorResult?.__paseoSessionToken === ${token}) window.__paseoSelectorResult = null;`,
         ).catch(ignoreWebviewJavaScriptError);
-        const cancelled = result.__cancelled === true;
+        const cancelled =
+          result.__cancelled === true ||
+          result.__paseoSessionToken !== sessionToken ||
+          typeof result.url !== "string" ||
+          typeof result.tag !== "string" ||
+          typeof result.text !== "string" ||
+          typeof result.outerHTML !== "string" ||
+          typeof result.selector !== "string" ||
+          !Array.isArray(result.parentChain) ||
+          !hasFiniteBounds(result.boundingRect);
         delete result.__cancelled;
         delete result.__paseoSessionToken;
-        onResult(cancelled ? null : (result as BrowserElementSelection));
+        onResult(cancelled ? null : { ...result, anchor: sessionToken });
       } catch {
         schedule();
       }
@@ -152,7 +178,10 @@ function startSelectorResultPolling(input: {
   };
 }
 
-function buildElementSelectorScript(sessionToken: string): string {
+export function buildElementSelectorScript(
+  sessionToken: string,
+  mode: ElementSelectorMode = "annotate",
+): string {
   const token = JSON.stringify(sessionToken);
   return `
     (function() {
@@ -166,9 +195,6 @@ function buildElementSelectorScript(sessionToken: string): string {
       style.textContent = [
         '.__paseo-hover { outline: 2px solid #3b82f6 !important; outline-offset: 2px !important; cursor: crosshair !important; }',
         '.__paseo-select-mode, .__paseo-select-mode * { cursor: crosshair !important; user-select: none !important; }',
-        '.__paseo-select-mode *, .__paseo-select-mode *::before, .__paseo-select-mode *::after { animation: none !important; transition: none !important; }',
-        '.__paseo-select-mode :is(button, input, select, textarea):disabled { pointer-events: none !important; }',
-        '.__paseo-select-mode iframe, .__paseo-select-mode video, .__paseo-select-mode audio { pointer-events: none !important; }',
         '.__paseo-hover-label { position: fixed; z-index: 2147483647; pointer-events: none; max-width: 360px; padding: 4px 8px; border-radius: 6px; background: rgba(24,24,27,0.96); color: #fff; font: 500 11px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace; box-shadow: 0 2px 10px rgba(0,0,0,0.35); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
         '.__paseo-hover-label .__paseo-tag { color: #93c5fd; }',
         '.__paseo-hover-label .__paseo-id { color: #fca5a5; }',
@@ -182,6 +208,21 @@ function buildElementSelectorScript(sessionToken: string): string {
       hoverLabel.className = '__paseo-hover-label';
       hoverLabel.style.display = 'none';
       document.documentElement.appendChild(hoverLabel);
+      var shield = document.createElement('div');
+      shield.style.cssText = 'position:fixed!important;inset:0!important;z-index:2147483646!important;pointer-events:auto!important;cursor:crosshair!important;background:transparent!important';
+      document.documentElement.appendChild(shield);
+      function targetAt(e) {
+        var target = document.elementsFromPoint(e.clientX, e.clientY).find(function(node) {
+          return node !== shield && node !== hoverLabel && !hoverLabel.contains(node);
+        });
+        while (target && target.shadowRoot) {
+          var inner = target.shadowRoot.elementFromPoint(e.clientX, e.clientY);
+          if (!inner || inner === target || inner.getRootNode() !== target.shadowRoot) break;
+          target = inner;
+        }
+        if (!target || e.altKey) return target;
+        return target.closest('button,a[href],label,input,select,textarea,summary,[role="button"],[role="link"],[role="checkbox"],[role="menuitem"]') || target;
+      }
       var last = null;
       function escapeHtml(value) {
         return String(value).replace(/[&<>"]/g, function(ch) {
@@ -191,6 +232,8 @@ function buildElementSelectorScript(sessionToken: string): string {
       function describeElement(el) {
         var tag = el.tagName ? el.tagName.toLowerCase() : 'node';
         var parts = ['<span class="__paseo-tag">' + escapeHtml(tag) + '</span>'];
+        var name = el.getAttribute('aria-label') || el.getAttribute('role');
+        if (name) parts.push(' ' + escapeHtml(name.slice(0,80)));
         if (el.id) {
           parts.push('<span class="__paseo-id">#' + escapeHtml(el.id) + '</span>');
         }
@@ -225,7 +268,8 @@ function buildElementSelectorScript(sessionToken: string): string {
         e.preventDefault();
         e.stopPropagation();
         if (last) last.classList.remove('__paseo-hover');
-        var el = e.target;
+        var el = targetAt(e);
+        if (!el) return;
         el.classList.add('__paseo-hover');
         last = el;
         try {
@@ -238,14 +282,14 @@ function buildElementSelectorScript(sessionToken: string): string {
         }
       }
       function buildSelector(el) {
-        if (el.id) return '#' + el.id;
+        if (el.id) return '#' + CSS.escape(el.id);
         var path = [];
         while (el && el.nodeType === 1) {
           var seg = el.tagName.toLowerCase();
-          if (el.id) { path.unshift('#' + el.id); break; }
+          if (el.id) { path.unshift('#' + CSS.escape(el.id)); break; }
           var sib = el, nth = 1;
           while (sib = sib.previousElementSibling) { if (sib.tagName === el.tagName) nth++; }
-          if (nth > 1) seg += ':nth-of-type(' + nth + ')';
+          seg += ':nth-of-type(' + nth + ')';
           path.unshift(seg);
           el = el.parentElement;
         }
@@ -306,36 +350,108 @@ function buildElementSelectorScript(sessionToken: string): string {
         });
         return out;
       }
+      function visibleContent(root) {
+        var budget = 60;
+        function visit(node, depth) {
+          if (depth > 7 || --budget <= 0) return '…';
+          if (node.nodeType === 3) return node.nodeValue.slice(0, 500);
+          if (node.nodeType !== 1 || node.matches('script,style,template,noscript,[hidden],[aria-hidden=true],input[type=hidden]')) return null;
+          if (!node.checkVisibility({opacityProperty:true,visibilityProperty:true})) return null;
+          var parts = [node.localName];
+          if (node.matches('input,textarea,select,iframe,canvas,object,video,audio') || node.isContentEditable ||
+              node.closest('[contenteditable],[data-private],[data-sensitive],[inert],[hidden],[aria-hidden=true]') ||
+              node === document.body || node === document.documentElement) return parts;
+          for (var c = node.firstChild; c && budget > 0; c = c.nextSibling) {
+            var value = visit(c, depth+1);
+            if (value) parts.push(value);
+          }
+          return parts;
+        }
+        return visit(root, 0);
+      }
+      function bounds(el) {
+        var r = el.getBoundingClientRect();
+        return {x:Math.round(r.x), y:Math.round(r.y), width:Math.round(r.width), height:Math.round(r.height)};
+      }
+      function viewport() {
+        var masks = [];
+        function collect(root) {
+          for (var node of root.querySelectorAll('*')) {
+            if (node.shadowRoot) collect(node.shadowRoot);
+            if (!node.matches('input,textarea,select,[contenteditable],[data-private],[data-sensitive],iframe,embed,object')) continue;
+            var r = bounds(node);
+            if (r.width && r.height && r.x < innerWidth && r.y < innerHeight && r.x+r.width > 0 && r.y+r.height > 0) masks.push(r);
+          }
+        }
+        collect(document);
+        if (masks.length > 200) return null;
+        return {width:innerWidth, height:innerHeight, masks:masks};
+      }
+      function identity(node) {
+        var row = node.closest('li,tr,[role=row],[role=listitem],article,[data-id],[data-key]') || node.parentElement;
+        return JSON.stringify([location.href,node.localName,node.id,node.getAttribute('role'),
+          node.getAttribute('aria-label'),node.getAttribute('data-testid'),node.getAttribute('href'),
+          (node.textContent || '').slice(0,500), row && [row.id,row.getAttribute('data-id'),
+          row.getAttribute('data-key'),(row.textContent || '').slice(0,500)]]);
+      }
+      function remember(node, frame) {
+        var anchors = window.__paseoAnchors || (window.__paseoAnchors = new Map());
+        if (anchors.size >= 100) anchors.delete(anchors.keys().next().value);
+        var ref = new WeakRef(node);
+        var key = identity(node);
+        var snapshot = JSON.stringify([bounds(node),scrollX,scrollY,devicePixelRatio,frame]);
+        // A later manual capture must not pass off a changed page as the original.
+        // Watch only the current draft. The badge layer lives outside the body.
+        window.__paseoFrameGuard?.disconnect();
+        var changed = false;
+        var guard = new MutationObserver(function() {
+          changed = true;
+          guard.disconnect();
+        });
+        guard.observe(document.body || document.documentElement, {
+          subtree:true, childList:true, characterData:true, attributes:true
+        });
+        guard.token = sessionToken;
+        window.__paseoFrameGuard = guard;
+        anchors.set(sessionToken, function(checkFrame) {
+          var target = ref.deref();
+          if (!target || !target.isConnected || identity(target) !== key) return null;
+          if (checkFrame === 'viewport' && (changed || window.__paseoFrameGuard !== guard)) return null;
+          if (checkFrame && snapshot !== JSON.stringify([bounds(target),scrollX,scrollY,devicePixelRatio,viewport()])) return null;
+          return target;
+        });
+      }
       function onClick(e) {
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
-        var el = e.target;
-        if (last) last.classList.remove('__paseo-hover');
-        hoverLabel.style.display = 'none';
-        var attrs = {};
-        for (var i = 0; i < el.attributes.length; i++) {
-          attrs[el.attributes[i].name] = el.attributes[i].value;
-        }
-        var rect = el.getBoundingClientRect();
+        if (!e.isTrusted || e.button !== 0) return;
+        var el = targetAt(e);
+        if (!el) return;
+        destroy();
+        window.__paseoSelectorResult = { __cancelled: true, __paseoSessionToken: sessionToken };
+        var annotate = ${mode === "annotate"};
+        var frame = annotate ? viewport() : null;
+        if (annotate) remember(el,frame);
         var result = {
           tag: el.tagName.toLowerCase(),
           text: (el.innerText || '').substring(0, 500),
           selector: buildSelector(el),
-          attributes: attrs,
+          visibleContent: annotate ? visibleContent(el) : null,
+          viewport: frame,
           url: location.href,
           outerHTML: el.outerHTML.substring(0, 2000),
           computedStyles: getRelevantStyles(el),
           __paseoSessionToken: sessionToken,
-          boundingRect: { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) },
+          boundingRect: bounds(el),
           reactSource: getReactSource(el),
           parentChain: getParentChain(el, 5),
           children: getChildSummary(el, 8)
         };
-        destroy();
         window.__paseoSelectorResult = result;
       }
       function onKey(e) {
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') blockEvent(e);
         if (e.key === 'Escape') {
           destroy();
           window.__paseoSelectorResult = { __cancelled: true, __paseoSessionToken: sessionToken };
@@ -347,6 +463,8 @@ function buildElementSelectorScript(sessionToken: string): string {
         e.stopImmediatePropagation();
       }
       function destroy() {
+        shield.remove();
+        document.removeEventListener('dragstart', blockEvent, true);
         document.removeEventListener('mousemove', onMove, true);
         document.removeEventListener('click', onClick, true);
         document.removeEventListener('keydown', onKey, true);
@@ -365,6 +483,7 @@ function buildElementSelectorScript(sessionToken: string): string {
         style.remove();
         window.__paseoSelector = null;
       }
+      document.addEventListener('dragstart', blockEvent, true);
       document.addEventListener('mousemove', onMove, true);
       document.addEventListener('click', onClick, true);
       document.addEventListener('keydown', onKey, true);
@@ -390,10 +509,10 @@ function browserSelectorRuntime(): ElementSelectorRuntime {
       sequence += 1;
       return `${sequence}:${crypto.randomUUID()}`;
     },
-    async install(webview, sessionToken) {
+    async install(webview, sessionToken, mode) {
       const result = await executeWebviewJavaScript(
         webview,
-        buildElementSelectorScript(sessionToken),
+        buildElementSelectorScript(sessionToken, mode),
       );
       return readSelectorInstallation(result, sessionToken);
     },
@@ -446,7 +565,7 @@ class ElementSelectorOwner implements ElementSelectorController {
   private async install(session: ElementSelectorSession): Promise<void> {
     let state: "installed" | "loading" | "unavailable";
     try {
-      state = await this.runtime.install(session.webview, session.token);
+      state = await this.runtime.install(session.webview, session.token, session.mode);
     } catch {
       this.finish(session, { type: "failed", reason: "unavailable" }, "destroy");
       return;
@@ -459,6 +578,9 @@ class ElementSelectorOwner implements ElementSelectorController {
       this.finish(session, { type: "failed", reason: state }, null);
       return;
     }
+    // Time out a stalled installation, never a user inspecting a live page.
+    if (session.timeoutId !== undefined) this.runtime.cancelTimeout(session.timeoutId);
+    session.timeoutId = undefined;
     session.stopPolling = this.runtime.watch(session.webview, session.token, (selection) =>
       this.finish(
         session,
