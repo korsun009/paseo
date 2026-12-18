@@ -231,6 +231,24 @@ describe("loadAppSettingsFromStorage", () => {
     expect(result.workspaceTitleSource).toBe("title");
   });
 
+  it("keeps artifact previews and annotations independent when upgrading existing settings", async () => {
+    const deps = makeDeps({
+      storage: createInMemoryKeyValueStorage({
+        [APP_SETTINGS_KEY]: JSON.stringify({
+          liveArtifactsEnabled: false,
+          annotationScreenshotsEnabled: false,
+        }),
+      }),
+    });
+    expect(await loadAppSettingsFromStorage(deps)).toMatchObject({
+      artifactsEnabled: true,
+      liveArtifactsEnabled: false,
+      autoRevealArtifactsEnabled: false,
+      annotationsEnabled: true,
+      annotationScreenshotsEnabled: false,
+    });
+  });
+
   it("enables the chat outline by default", async () => {
     const deps = makeDeps();
 

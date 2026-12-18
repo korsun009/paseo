@@ -220,6 +220,28 @@ export const fr: TranslationResources = {
       settingOff: "Désactivé",
     },
   },
+  annotations: {
+    browserSnapshot: "Élément sélectionné sur la page",
+    add: "Commenter",
+    back: "Revenir à la réponse",
+    changed: "La sélection originale a changé",
+    comment: "Votre commentaire",
+    general: "Message avec annotation",
+    less: "Réduire",
+    missing: "Sans réponse distincte",
+    more: "Développer",
+    original: "Voir l’original",
+    pick: "Sélectionner le texte à commenter",
+    remove: "Supprimer",
+    reopen: "Rouvrir",
+    resolve: "Marquer comme résolu",
+    response: "↩ Réponse à l’annotation",
+    save: "Enregistrer le brouillon",
+    selected: "Sélection",
+    separate: "Envoyer séparément",
+    storage: "Impossible de lire ou d’enregistrer les annotations sur cet appareil.",
+    trim: "Garder la sélection",
+  },
   composer: {
     placeholders: {
       desktop: "Écrivez à l’agent, mentionnez des @fichiers ou utilisez les /commandes et /skills",
@@ -792,6 +814,10 @@ export const fr: TranslationResources = {
         selectorFailed: "Impossible de lancer le sélecteur d’élément",
       },
       annotate: {
+        addScreenshot: "Ajouter une capture",
+        removeScreenshot: "Continuer sans capture",
+        captureFailed:
+          "Page modifiée ou capture impossible. Sélectionnez à nouveau ou continuez sans image.",
         title: "Annoter l’élément",
         placeholder: "Message à l’agent à propos de cet élément…",
         submit: "Joindre",
@@ -2625,6 +2651,30 @@ export const fr: TranslationResources = {
       creatingAgent: "Création de l’agent",
     },
     file: {
+      mesh: {
+        geometry: "Géométrie seule, sans transformations ni matériaux.",
+        rotate: "Faire glisser pour pivoter",
+        reset: "Réinitialiser la vue",
+        stale: "Échec de l’actualisation. Aperçu précédent affiché.",
+      },
+      archive: {
+        stale: "Échec de l’actualisation. Aperçu précédent affiché.",
+        textOnly: "Texte et valeurs enregistrées uniquement, sans mise en forme ni images.",
+        empty: "Aucun élément à afficher.",
+        slide: "Diapositive {{number}}",
+      },
+      artifacts: {
+        run: "Exécuter les scripts",
+        trust:
+          "Réservez les scripts aux documents fiables. La page isolée peut ouvrir des sites externes et divulguer son contenu.",
+        stop: "Arrêter les scripts",
+        pause: "Suspendre les mises à jour",
+        resume: "Reprendre les mises à jour",
+        fit: "Ajuster à la largeur",
+        filter: "Filtrer les lignes",
+        sourceHint: "Aperçu indisponible. Ouvrez la source.",
+        sample: "Extrait seulement. Ouvrez la source pour voir le fichier entier.",
+      },
       filePanels: {
         pickerTitleExtension: "Ouvrir les fichiers .{{extension}} avec",
         pickerTitleFilename: "Ouvrir {{filename}} avec",
@@ -2635,6 +2685,11 @@ export const fr: TranslationResources = {
         alwaysUseFilename: "Toujours utiliser pour {{filename}}",
         option: "{{title}} — {{owner}}",
         builtin: {
+          archive: "Archives et Office",
+          mermaid: "Mermaid",
+          mesh: "Modèle 3D",
+          media: "PDF et médias",
+          data: "Données",
           owner: "Paseo",
           markdown: "Markdown",
           html: "HTML",
@@ -3358,6 +3413,22 @@ export const fr: TranslationResources = {
       },
       detailLevel: {
         title: "Niveau de détail",
+      },
+      artifacts: {
+        title: "Artefacts et annotations",
+        artifactsEnabled: "Afficher les fichiers générés dans la discussion",
+        autoRevealArtifactsEnabled:
+          "Ouvrir les nouveaux résultats à côté du chat si le panneau est libre",
+        snapshot: "Au moment de la réponse",
+        comment: "Commenter le résultat",
+        liveArtifactsEnabled: "Aperçus en direct",
+        annotationsEnabled: "Annotations",
+        annotationScreenshotsEnabled: "Joindre une capture de la page aux annotations HTML",
+        current: "Fichier actuel",
+        open: "Ouvrir le fichier",
+        generating: "Génération de l’image…",
+        preview: "Ouvrir l’aperçu",
+        more: "Autres fichiers",
       },
       chatOutline: {
         title: "Plan de la discussion",

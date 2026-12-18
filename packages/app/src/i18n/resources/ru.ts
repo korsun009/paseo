@@ -219,6 +219,28 @@ export const ru: TranslationResources = {
       settingOff: "Выкл",
     },
   },
+  annotations: {
+    browserSnapshot: "Выбранный элемент страницы",
+    add: "Комментировать",
+    back: "К ответу",
+    changed: "Исходный фрагмент изменён",
+    comment: "Твой комментарий",
+    general: "Сообщение с аннотацией",
+    less: "Свернуть",
+    missing: "Без отдельного ответа",
+    more: "Развернуть",
+    original: "Перейти к оригиналу",
+    pick: "Выделить текст для комментария",
+    remove: "Удалить",
+    reopen: "Открыть снова",
+    resolve: "Отметить решённым",
+    response: "↩ Ответ на аннотацию",
+    save: "Сохранить черновик",
+    selected: "Выделено",
+    separate: "Отправить отдельно",
+    storage: "Не удалось сохранить или загрузить аннотации на этом устройстве.",
+    trim: "Оставить выделенное",
+  },
   composer: {
     placeholders: {
       desktop: "Напишите агенту сообщение, отметьте @files или используйте /commands и /skills.",
@@ -794,6 +816,10 @@ export const ru: TranslationResources = {
         selectorFailed: "Не удалось включить режим выбора элемента",
       },
       annotate: {
+        addScreenshot: "Добавить скриншот",
+        removeScreenshot: "Продолжить без скриншота",
+        captureFailed:
+          "Страница изменилась или снимок недоступен. Выбери элемент заново или продолжи без изображения.",
         title: "Добавить примечание к элементу",
         placeholder: "Сообщение агенту об этом элементе…",
         submit: "Прикрепить",
@@ -2601,6 +2627,30 @@ export const ru: TranslationResources = {
       creatingAgent: "Создание агента",
     },
     file: {
+      mesh: {
+        geometry: "Только геометрия, без преобразований сцены и материалов.",
+        rotate: "Потяни, чтобы повернуть",
+        reset: "Сбросить вид",
+        stale: "Обновить не удалось. Показана предыдущая версия.",
+      },
+      archive: {
+        stale: "Обновить не удалось. Показана предыдущая версия.",
+        textOnly: "Только текст и сохранённые значения, без оформления и изображений.",
+        empty: "Нет содержимого для просмотра.",
+        slide: "Слайд {{number}}",
+      },
+      artifacts: {
+        run: "Запустить скрипты",
+        trust:
+          "Запускай скрипты только в документах, которым доверяешь. Даже в изоляции страница может перейти на внешний сайт и передать ему своё содержимое.",
+        stop: "Остановить скрипты",
+        pause: "Приостановить обновление",
+        resume: "Возобновить обновление",
+        fit: "По ширине",
+        filter: "Фильтр строк",
+        sourceHint: "Просмотр недоступен. Открой исходный код файла.",
+        sample: "Показана часть данных. Открой исходный код для просмотра всего файла.",
+      },
       filePanels: {
         pickerTitleExtension: "Открывать файлы .{{extension}} с помощью",
         pickerTitleFilename: "Открывать {{filename}} с помощью",
@@ -2611,6 +2661,11 @@ export const ru: TranslationResources = {
         alwaysUseFilename: "Всегда использовать для {{filename}}",
         option: "{{title}} — {{owner}}",
         builtin: {
+          archive: "Архивы и Office",
+          mermaid: "Mermaid",
+          mesh: "3D-модель",
+          media: "PDF и медиа",
+          data: "Данные",
           owner: "Paseo",
           markdown: "Markdown",
           html: "HTML",
@@ -3329,6 +3384,22 @@ export const ru: TranslationResources = {
       },
       detailLevel: {
         title: "Уровень детализации",
+      },
+      artifacts: {
+        title: "Артефакты и аннотации",
+        artifactsEnabled: "Показывать созданные файлы в чате",
+        autoRevealArtifactsEnabled:
+          "Открывать новые результаты рядом с чатом, если панель свободна",
+        snapshot: "На момент ответа",
+        comment: "Комментировать результат",
+        liveArtifactsEnabled: "Живые превью",
+        annotationsEnabled: "Аннотации",
+        annotationScreenshotsEnabled: "Прикреплять скриншот страницы к HTML-аннотациям",
+        current: "Текущий файл",
+        open: "Открыть файл",
+        generating: "Генерация изображения…",
+        preview: "Открыть просмотр",
+        more: "Ещё файлы",
       },
       chatOutline: {
         title: "Оглавление чата",

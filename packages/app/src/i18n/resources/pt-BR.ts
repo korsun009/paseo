@@ -219,6 +219,28 @@ export const ptBR: TranslationResources = {
       settingOff: "Desligado",
     },
   },
+  annotations: {
+    browserSnapshot: "Elemento selecionado da página",
+    add: "Comentar",
+    back: "Voltar à resposta",
+    changed: "A seleção original mudou",
+    comment: "Seu comentário",
+    general: "Mensagem com anotação",
+    less: "Mostrar menos",
+    missing: "Sem resposta individual",
+    more: "Mostrar mais",
+    original: "Ir ao original",
+    pick: "Selecione o texto para comentar",
+    remove: "Excluir",
+    reopen: "Reabrir",
+    resolve: "Marcar como resolvido",
+    response: "↩ Resposta à anotação",
+    save: "Salvar rascunho",
+    selected: "Seleção",
+    separate: "Enviar separadamente",
+    storage: "Não foi possível salvar ou carregar as anotações neste dispositivo.",
+    trim: "Manter seleção",
+  },
   composer: {
     placeholders: {
       desktop: "Envie uma mensagem ao agente, marque @files ou use /commands e /skills",
@@ -790,6 +812,10 @@ export const ptBR: TranslationResources = {
         selectorFailed: "Não foi possível iniciar o seletor de elemento",
       },
       annotate: {
+        addScreenshot: "Adicionar captura",
+        removeScreenshot: "Continuar sem captura",
+        captureFailed:
+          "A página mudou ou a captura falhou. Selecione novamente ou continue sem imagem.",
         title: "Anotar elemento",
         placeholder: "Mensagem ao agente sobre este elemento…",
         submit: "Anexar",
@@ -2592,6 +2618,30 @@ export const ptBR: TranslationResources = {
       creatingAgent: "Criando agente",
     },
     file: {
+      mesh: {
+        geometry: "Somente geometria, sem transformações ou materiais.",
+        rotate: "Arraste para girar",
+        reset: "Redefinir vista",
+        stale: "Não foi possível atualizar. Exibindo a visualização anterior.",
+      },
+      archive: {
+        stale: "Não foi possível atualizar. Exibindo a visualização anterior.",
+        textOnly: "Somente texto e valores salvos, sem formatação nem imagens.",
+        empty: "Nenhum item para visualizar.",
+        slide: "Slide {{number}}",
+      },
+      artifacts: {
+        run: "Executar scripts",
+        trust:
+          "Só execute scripts em documentos confiáveis. A página isolada pode abrir sites externos e expor seu conteúdo.",
+        stop: "Parar scripts",
+        pause: "Pausar atualizações",
+        resume: "Retomar atualizações",
+        fit: "Ajustar à largura",
+        filter: "Filtrar linhas",
+        sourceHint: "Prévia indisponível. Abra o código-fonte.",
+        sample: "Apenas uma amostra. Abra o código-fonte para ver o arquivo inteiro.",
+      },
       filePanels: {
         pickerTitleExtension: "Abrir arquivos .{{extension}} com",
         pickerTitleFilename: "Abrir {{filename}} com",
@@ -2602,6 +2652,11 @@ export const ptBR: TranslationResources = {
         alwaysUseFilename: "Sempre usar para {{filename}}",
         option: "{{title}} — {{owner}}",
         builtin: {
+          archive: "Arquivos compactados e Office",
+          mermaid: "Mermaid",
+          mesh: "Modelo 3D",
+          media: "PDF e mídia",
+          data: "Dados",
           owner: "Paseo",
           markdown: "Markdown",
           html: "HTML",
@@ -3277,6 +3332,22 @@ export const ptBR: TranslationResources = {
       },
       detailLevel: {
         title: "Nível de detalhe",
+      },
+      artifacts: {
+        title: "Artefatos e anotações",
+        artifactsEnabled: "Mostrar arquivos gerados na conversa",
+        autoRevealArtifactsEnabled:
+          "Abrir resultados ao lado da conversa se o painel estiver livre",
+        snapshot: "No momento da resposta",
+        comment: "Comentar resultado",
+        liveArtifactsEnabled: "Pré-visualizações ao vivo",
+        annotationsEnabled: "Anotações",
+        annotationScreenshotsEnabled: "Anexar captura da página às anotações HTML",
+        current: "Arquivo atual",
+        open: "Abrir arquivo",
+        generating: "Gerando imagem…",
+        preview: "Abrir prévia",
+        more: "Mais arquivos",
       },
       chatOutline: {
         title: "Estrutura do chat",
