@@ -141,8 +141,13 @@ cd packages/app
 export APP_VARIANT=kor NODE_ENV=production
 npx expo prebuild --platform android --no-install
 cd android
-./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --max-workers=1 -Dorg.gradle.parallel=false
+./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a -Pexpo.useLegacyPackaging=true \
+  --no-daemon --max-workers=1 -Dorg.gradle.parallel=false
 ```
+
+Extract native libraries at install time for this single-ABI APK. On an x86_64 emulator
+with ARM64 translation, SoLoader otherwise searches the APK under `lib/x86_64` and fails to
+load `libreactnative.so` before the welcome screen.
 
 The resulting APK is in `app/build/outputs/apk/release/`. Verify the ID is `sh.paseo.kor`
 before installing. It has separate storage and no production Google Services configuration.
