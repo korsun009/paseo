@@ -48,6 +48,12 @@ export function getIsElectron(): boolean {
   return result;
 }
 
+/** Only these clients have a first-party embedded browser pane.
+ * This does not grant mobile any of the desktop automation capabilities. */
+export function canOpenBrowserTabs(): boolean {
+  return getIsElectron() || Platform.OS === "android" || Platform.OS === "ios";
+}
+
 /** Running inside the Electron desktop wrapper on macOS. */
 export function getIsElectronMac(): boolean {
   if (_isElectronMacCached === true) return true;
