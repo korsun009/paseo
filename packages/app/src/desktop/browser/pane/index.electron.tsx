@@ -156,7 +156,7 @@ type DeviceSizeId =
 
 interface DeviceSizePreset {
   id: DeviceSizeId;
-  /** Display name (not translated — device names are proper nouns). */
+  /** Display name (not translated вЂ” device names are proper nouns). */
   name: string;
   /** Fixed CSS width, or null for "fill the available area". */
   width: number | null;
@@ -189,7 +189,7 @@ const RESPONSIVE_DEVICE_LABEL_KEY = "workspace.browser.devices.responsive";
 function formatDevicePresetLabel(preset: DeviceSizePreset, responsiveLabel: string): string {
   const name = preset.id === "responsive" ? responsiveLabel : preset.name;
   if (preset.width && preset.height) {
-    return `${name} · ${preset.width}×${preset.height}`;
+    return `${name} В· ${preset.width}Г—${preset.height}`;
   }
   return name;
 }
@@ -914,9 +914,8 @@ export function BrowserPane({
       ).catch(ignoreWebviewJavaScriptError);
     };
   }, [pendingAnchor]);
-  const [draftUrl, setDraftUrl] = useState(
-    browser?.url === "about:blank" ? "" : (browser?.url ?? ""),
-  );
+  // The URL bar owns what is typed in it. The tab's URL replaces that text only when it changes.
+  const urlBarText = browser?.url === "about:blank" ? "" : (browser?.url ?? "");
   const workspaceAttachmentScopeKey = useMemo(
     () => buildBrowserAttachmentScopeKey({ cwd, serverId, workspaceId }),
     [cwd, serverId, workspaceId],
@@ -964,12 +963,6 @@ export function BrowserPane({
   );
   const browserErrorLabelsRef = useRef(browserErrorLabels);
   browserErrorLabelsRef.current = browserErrorLabels;
-
-  useEffect(() => {
-    const nextUrl = browser?.url === "about:blank" ? "" : (browser?.url ?? "");
-    urlInputRef.current?.replaceText(nextUrl);
-    setDraftUrl((current) => (current === nextUrl ? current : nextUrl));
-  }, [browser?.url]);
 
   const updateBrowserRef = useRef(updateBrowser);
   updateBrowserRef.current = updateBrowser;
@@ -1105,10 +1098,6 @@ export function BrowserPane({
         ...(normalized !== previousUrl ? { faviconUrl: null } : {}),
         lastError: null,
       });
-      setDraftUrl((current) => {
-        if (normalized === "about:blank") return "";
-        return current === normalized ? current : normalized;
-      });
       syncNavigationState();
     };
     const handleWillNavigate = (event: Event) => {
@@ -1126,7 +1115,6 @@ export function BrowserPane({
         ...(normalized !== browserRef.current?.url ? { faviconUrl: null } : {}),
         lastError: null,
       });
-      setDraftUrl((current) => (current === normalized ? current : normalized));
     };
     const handleTitleUpdated = (event: Event) => {
       const title =
@@ -1276,7 +1264,6 @@ export function BrowserPane({
       if (!webview?.isConnected || !webview.dataset.registeredPartition) {
         // Queue navigation submitted before did-attach finishes registering the guest.
         queuedNavigationUrlRef.current = normalizedUrl;
-        setDraftUrl((current) => (current === normalizedUrl ? current : normalizedUrl));
         updateBrowserRef.current(browserIdRef.current, {
           url: normalizedUrl,
           isLoading: true,
@@ -1292,7 +1279,6 @@ export function BrowserPane({
         ...(normalizedUrl !== previousUrl ? { faviconUrl: null } : {}),
         lastError: null,
       });
-      setDraftUrl((current) => (current === normalizedUrl ? current : normalizedUrl));
       if (webview?.loadURL) {
         void webview.loadURL(normalizedUrl).catch((error: unknown) => {
           const message = getLoadUrlRejectionMessage(error, browserErrorLabels.failedToLoad);
@@ -1409,9 +1395,9 @@ export function BrowserPane({
     };
   }, [focusUrlBar, isInteractive]);
 
-  const handleNavigateDraftUrl = useCallback(() => {
-    navigate(draftUrl);
-  }, [draftUrl, navigate]);
+  const handleSubmitUrlBar = useCallback(() => {
+    navigate(urlInputRef.current?.getText() ?? "");
+  }, [navigate]);
 
   const requestScreenshot = useCallback(
     async (selection: BrowserElementSelection, enhanced: boolean) => {
@@ -1906,13 +1892,13 @@ export function BrowserPane({
             accessibilityLabel={t("workspace.browser.controls.browserUrl")}
             autoCapitalize="none"
             autoCorrect={false}
-            onChangeText={setDraftUrl}
             onFocus={handleUrlBarFocus}
-            onSubmitEditing={handleNavigateDraftUrl}
+            onSubmitEditing={handleSubmitUrlBar}
             placeholder={t("workspace.browser.controls.enterUrl")}
             ref={urlInputRef}
             style={urlInputStyle}
-            initialValue={draftUrl}
+            initialValue={urlBarText}
+            resetKey={urlBarText}
           />
         </View>
         <ProfileSelector
@@ -2064,7 +2050,7 @@ function BrowserElementAnnotationCard({
   }, [handleSubmit, onCancel]);
 
   const elementText = truncateText(selection.text.trim().replace(/\s+/g, " "), 60);
-  const elementLabel = elementText ? `${selection.tag} · ${elementText}` : selection.tag;
+  const elementLabel = elementText ? `${selection.tag} В· ${elementText}` : selection.tag;
 
   if (!bounds) {
     return null;
