@@ -1,6 +1,6 @@
 import * as Clipboard from "expo-clipboard";
 import { resolveTerminalProfileLaunch } from "@getpaseo/protocol/terminal-profiles";
-import { getIsElectron } from "@/constants/platform";
+import { canOpenBrowserTabs } from "@/constants/platform";
 import { createWorkspaceBrowser, getBrowserRecord } from "@/desktop/browser/store";
 import { queryClient } from "@/data/query-client";
 import { i18n } from "@/i18n/i18next";
@@ -203,7 +203,7 @@ export function createWorkspaceHostPort(input: {
     terminals: { ...PRODUCTION_TERMINALS, notify: input.reportTerminal },
     scripts: { ...PRODUCTION_SCRIPTS, notifyFailure: input.reportScriptFailure },
     renames: PRODUCTION_RENAMES,
-    browsers: { isSupported: getIsElectron, create: createBrowser },
+    browsers: { isSupported: canOpenBrowserTabs, create: createBrowser },
     explorer: { toggle: toggleExplorerSidebar, openView: openExplorerSidebarView },
     openTarget: {
       preferred: openPreferredWorkspaceTarget,
