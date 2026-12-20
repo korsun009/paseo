@@ -1,3 +1,4 @@
+import { korRpc } from "./agent/kor-models.js";
 import { findCheckoutMatchingWorkspace } from "./session/workspace-checkout/index.js";
 import { DiffSession } from "./diff/index.js";
 import pLimit from "p-limit";
@@ -3740,6 +3741,22 @@ export class Session {
 
   private dispatchPluginRpcMessage(msg: SessionInboundMessage): Promise<void> | undefined {
     if (msg.type === "plugin.rpc.invoke.request") {
+      if (msg.pluginId === "kor-model-connections") {
+        const required = ["daemon.manage", "access.manage"] as const;
+        if (!this.authorization.allows(required)) {
+          throw new PluginAccessDeniedError(msg.pluginId, msg.method, required);
+        }
+        return korRpc(this.paseoHome, msg.method, msg.input).then(async (output) => {
+          if (msg.method !== "list" && !("error" in output)) {
+            const providers = ["pi", "codex"];
+            this.providerSnapshotManager.invalidateProviders(providers);
+            void this.providerSnapshotManager
+              .refreshSettingsSnapshot({ providers })
+              .catch(() => {});
+          }
+          return this.replyPluginRpc(msg, output, required);
+        });
+      }
       if (!this.pluginRuntime) throw new Error("Plugin service is unavailable");
       const caller = this.getPluginRpcCaller?.();
       if (!caller) throw new Error("Missing plugin RPC caller identity");

@@ -3037,6 +3037,7 @@ export class PiRpcAgentClient implements AgentClient {
         started.runtimeSession,
         resumeConfig.model,
         started.initialState,
+        options,
       );
       return new PiRpcAgentSession({
         runtimeSession: started.runtimeSession,
@@ -3068,6 +3069,7 @@ export class PiRpcAgentClient implements AgentClient {
     runtimeSession: PiRuntimeSession,
     requestedModel: string | undefined,
     initialState?: PiSessionState,
+    options?: AgentResumeSessionOptions,
   ): Promise<PiSessionState> {
     const state = initialState ?? (await runtimeSession.getState());
     const reference = parseModelReference(requestedModel ?? null);
@@ -3082,6 +3084,9 @@ export class PiRpcAgentClient implements AgentClient {
     }
     const availableModels = await runtimeSession.getAvailableModels();
     if (!availableModels.some(isRequested)) {
+      if (options?.purpose !== "history" && provider.startsWith("kor-")) {
+        throw new Error("Requested Paseo model is unavailable in Pi. Refresh the model list.");
+      }
       this.logger.warn(
         { requestedModel, sessionModel: modelToId(state.model) },
         "Pi resumed on the session's model because the requested model is unavailable",

@@ -12,6 +12,7 @@ import { PiRpcAgentClient } from "./agent.js";
 import { PiCliRuntime } from "./cli-runtime.js";
 import type { PiRuntimeLaunch } from "./runtime.js";
 
+vi.mock("../../kor-models.js", () => ({ getKorModels: vi.fn(() => []) }));
 type PiChild = ChildProcessWithoutNullStreams & {
   stdin: PassThrough;
   stdout: PassThrough;
@@ -837,4 +838,55 @@ test("permits the unpersisted empty new session but refuses a missing resumed tr
     await resumed.close();
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("kor registers only public Pi model metadata and leaves keys out of tool environments", async () => {
+  const { getKorModels } = await import("../../kor-models.js");
+  const model = {
+    connectionId: "e2204278-de1d-43e8-90a0-666f9b9f4e3e",
+    label: "Lab",
+    name: "Example",
+    id: "org/vendor/chat",
+    baseUrl: "https://example.invalid/v1",
+    api: "openai-responses" as const,
+    apiKey: "!never-execute-$SECRET",
+    contextWindow: 32100,
+    maxTokens: 1100,
+    vision: true,
+  };
+  vi.mocked(getKorModels).mockReturnValue([
+    model,
+    { ...model, connectionId: "anthropic", api: "anthropic-messages" },
+    { ...model, connectionId: "chat", api: "openai-completions" },
+  ]);
+  const child = createPiChild();
+  const launches: PiRuntimeLaunch[] = [];
+  const session = await createRuntime(child, launches).startSession({ cwd: os.tmpdir() });
+  onTestFinished(async () => {
+    vi.mocked(getKorModels).mockReturnValue([]);
+    await session.close();
+  });
+  const argv = launches[0].argv;
+  expect(argv).toContain("--extension");
+  const source = await readFile(argv[argv.indexOf("--extension") + 1], "utf8");
+  expect(JSON.stringify([launches, source, session.environment])).not.toContain(model.apiKey);
+  expect(source).toContain("kor-" + model.connectionId);
+  expect(source).toContain(model.id);
+  expect(session.environment.PASEO_PI_KOR_TOKEN).toBeUndefined();
+  expect(source).toContain('"baseUrl":"https://example.invalid"');
+  expect(source).toContain('"baseUrl":"https://example.invalid/v1"');
+  const endpoint = source.match(/http:\/\/127\.0\.0\.1:\d+\//)?.[0] + "kor-" + model.connectionId;
+  const request = (token?: string) =>
+    fetch(endpoint, { method: "POST", headers: { authorization: "Bearer " + token } });
+  expect((await request("wrong")).status).toBe(403);
+  const token = launches[0].env?.PASEO_PI_KOR_TOKEN;
+  expect(await (await request(token)).json()).toBe(model.apiKey);
+  vi.mocked(getKorModels).mockReturnValue([{ ...model, baseUrl: "https://other.invalid" }]);
+  expect((await request(token)).status).toBe(410);
+  vi.mocked(getKorModels).mockReturnValue([]);
+  expect((await request(token)).status).toBe(410);
+  await session.close();
+  await expect(readFile(argv[argv.indexOf("--extension") + 1])).rejects.toMatchObject({
+    code: "ENOENT",
+  });
 });

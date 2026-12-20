@@ -104,6 +104,7 @@ export function ProviderList({ serverId, onOpenProvider, sheetFrame }: ProviderL
       </SettingsSection>
       {isConnected ? (
         <AddProviderSheet
+          key={serverId}
           serverId={serverId}
           visible={adding}
           onClose={closeAdd}

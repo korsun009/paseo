@@ -1,3 +1,4 @@
+import { initializeKor } from "./kor-models.js";
 import { join } from "node:path";
 import type { Logger } from "pino";
 
@@ -31,6 +32,7 @@ export async function createAgentProviderRuntime(
     throw new Error("PASEO_OPENCODE_BRIDGE_PORT must be an integer between 1 and 65535");
   const bridge = new OpenCodeBridge({ paseoHome: options.paseoHome, logger: options.logger, port });
   try {
+    const kor = await initializeKor(options.paseoHome);
     await bridge.start();
     const snapshotManager = new ProviderSnapshotManager({
       catalogCachePath: join(options.paseoHome, "cache", "provider-catalogs.json"),
@@ -39,6 +41,15 @@ export async function createAgentProviderRuntime(
       logger: options.logger.child({ module: "provider-snapshot-manager" }),
       openCodeBridge: bridge,
     });
+    if (kor.hasAutomaticCatalog()) {
+      void kor
+        .rpc("refresh", {})
+        .then(async () => {
+          snapshotManager.invalidateProviders(["pi", "codex"]);
+          return snapshotManager.refreshSettingsSnapshot({ providers: ["pi", "codex"] });
+        })
+        .catch(() => options.logger.warn("Model catalog refresh failed"));
+    }
     let shutdownPromise: Promise<void> | null = null;
     return {
       snapshotManager,

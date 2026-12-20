@@ -1,3 +1,4 @@
+import * as kor from "../kor-models.js";
 import { describe, expect, test, vi } from "vitest";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { buildVoiceModeToolPolicy } from "../../voice-config.js";
@@ -5267,6 +5268,101 @@ describe("Codex app-server provider", () => {
     await new Promise<void>((resolve) => setImmediate(resolve));
     await new Promise<void>((resolve) => setImmediate(resolve));
     await session.close();
+  });
+
+  test("keeps the kor identity in Paseo and sends only the selected Responses route to Codex", async () => {
+    const model = {
+      connectionId: "test",
+      id: "org/team/model",
+      name: "Example",
+      label: "Relay",
+      api: "openai-responses" as const,
+      apiKey: "test-secret",
+      baseUrl: "https://relay.example/v1",
+      contextWindow: 16384,
+    };
+    const catalog = vi
+      .spyOn(kor, "getKorModels")
+      .mockReturnValue([
+        model,
+        { ...model, connectionId: "second", apiKey: "second-secret" },
+        { ...model, connectionId: "chat", api: "openai-completions" },
+        { ...model, connectionId: "messages", api: "anthropic-messages" },
+      ]);
+    const id = "kor:test/org/team/model";
+    try {
+      const provider = createProviderWithFakeAppServer(createFakeCodexAppServer());
+      const { models } = await provider.fetchCatalog({ scope: "global", force: false });
+      expect(models.filter((m) => m.id.startsWith("kor:")).map((m) => m.id)).toEqual([
+        id,
+        "kor:second/org/team/model",
+      ]);
+      expect(JSON.stringify(models)).not.toContain("secret");
+      const session = createSession({ model: id });
+      session.currentThreadId = null;
+      session.activeForegroundTurnId = null;
+      const request = vi.fn(async (method: string, _params: unknown) => {
+        if (method === "thread/start") {
+          return { model: model.id, modelProvider: "kor:test", thread: { id: "test-thread" } };
+        }
+        if (method === "turn/start") return {};
+        throw new Error("Unexpected request " + method);
+      });
+      session.client = { request };
+      await session.startTurn("hello");
+      expect(request).toHaveBeenCalledWith(
+        "thread/start",
+        expect.objectContaining({
+          model: model.id,
+          modelProvider: "kor:test",
+          config: {
+            model_provider: "kor:test",
+            model_context_window: 16384,
+            model_providers: {
+              "kor:test": {
+                name: model.label,
+                wire_api: "responses",
+                base_url: model.baseUrl,
+                requires_openai_auth: false,
+                experimental_bearer_token: model.apiKey,
+              },
+            },
+          },
+        }),
+      );
+      const turn = request.mock.calls.find(([method]) => method === "turn/start")?.[1];
+      expect(turn).toMatchObject({ model: model.id });
+      expect(JSON.stringify(turn)).not.toContain("secret");
+      expect((await session.getRuntimeInfo()).model).toBe(id);
+      await expect(session.setModel?.("gpt-5.4")).rejects.toThrow(/new chat/);
+      const resume = createFakeCodexAppServer({
+        "thread/read": () => ({ thread: { id: "saved", modelProvider: "kor:test" } }),
+        "thread/resume": () => ({
+          thread: { id: "saved" },
+          model: model.id,
+          modelProvider: "kor:test",
+        }),
+      });
+      const resumed = await createProviderWithFakeAppServer(resume).resumeSession({
+        sessionId: "saved",
+        metadata: { model: id },
+      });
+      try {
+        expect((await resumed.getRuntimeInfo()).model).toBe(id);
+        expect(resume.requests().find((r) => r.method === "thread/resume")?.params).toMatchObject({
+          model: model.id,
+          modelProvider: "kor:test",
+        });
+      } finally {
+        await resumed.close();
+      }
+      catalog.mockReturnValue([]);
+      session.activeForegroundTurnId = null;
+      await expect(session.startTurn("again")).rejects.toThrow(/unavailable/);
+      expect(request.mock.calls.filter(([method]) => method === "turn/start")).toHaveLength(1);
+    } finally {
+      catalog.mockRestore();
+    }
   });
 
   test("configures Codex app-server to use a custom provider base URL", async () => {

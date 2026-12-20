@@ -1,3 +1,4 @@
+import { refreshKorCatalog } from "../../agent/kor-models.js";
 import type pino from "pino";
 import { createHash } from "node:crypto";
 import { getErrorMessage } from "@getpaseo/protocol/error-utils";
@@ -493,6 +494,9 @@ export class ProviderCatalogSession {
   async handleRefreshProvidersSnapshotRequest(
     msg: Extract<SessionInboundMessage, { type: "refresh_providers_snapshot_request" }>,
   ): Promise<void> {
+    if (!msg.providers?.length || msg.providers.some((p) => p === "pi" || p === "codex")) {
+      await refreshKorCatalog();
+    }
     if (msg.providers && msg.providers.length > 0) {
       for (const provider of msg.providers) {
         this.host.invalidateProviderAvailability?.(provider);

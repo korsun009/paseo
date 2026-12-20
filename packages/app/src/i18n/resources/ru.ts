@@ -2159,6 +2159,21 @@ export const ru: TranslationResources = {
     olderTag: "Старая",
     allModelsTag: "Все модели",
   },
+  modelConnections: {
+    title: "Провайдер моделей",
+    section: "Подключения моделей",
+    name: "Название",
+    address: "Базовый адрес API",
+    addressHint: "Используй HTTPS или HTTP на localhost. Укажи путь /v1 или /anthropic/v1.",
+    key: "Ключ API",
+    keep: "Оставь пустым, чтобы сохранить текущий ключ.",
+    models: "ID моделей",
+    discovery:
+      "Оставь пустым для автообнаружения. Если нет каталога, введи по одному ID на строку.",
+    compatibility: "Для Pi и Codex нужна поддержка Responses сервером и моделью.",
+    confirm: "Удалить подключение и сохранённый ключ?",
+    failed: "Проверь адрес, ключ и версию демона. Повтори попытку.",
+  },
   providerCatalog: {
     title: "Добавить провайдера",
     search: "Поиск провайдеров",

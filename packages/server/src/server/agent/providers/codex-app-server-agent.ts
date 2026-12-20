@@ -1,3 +1,5 @@
+import type { KorModel } from "../kor-models.js";
+import { CodexKorRoute, checkCodexModelChange, codexKorCatalog } from "./codex-kor.js";
 import { codexUpdateEnv } from "./codex-update-home.js";
 import { readCodexModelPages } from "./codex-model-pages.js";
 import type { ProviderOptions } from "@getpaseo/protocol/agent-types";
@@ -4033,6 +4035,7 @@ export class CodexAppServerAgentSession implements AgentSession {
   /** The tier the options ask for; `serviceTier` is what the current model can honor. */
   private requestedServiceTier: string | null = null;
   private speedModels: CodexModel[] = [];
+  private readonly korRoute = new CodexKorRoute();
   private supportsUnadvertisedFlex = false;
   private planModeEnabled = false;
   // History read by rewind or an archived resume, held until streamHistory consumes it.
@@ -4237,12 +4240,28 @@ export class CodexAppServerAgentSession implements AgentSession {
     }
   }
 
+  private validateKorConnection(): void {
+    if (this.resumeHandle) {
+      checkCodexModelChange(
+        this.resumeHandle.metadata?.model ?? this.config.model,
+        this.config.model,
+      );
+    }
+    if (
+      this.korRoute.resolve(this.config.model) &&
+      this.deps.providerInstance?.extends === CODEX_PROVIDER
+    ) {
+      throw new Error("Select the built-in Codex agent to use this Responses connection.");
+    }
+  }
+
   private async establishConnection(): Promise<void> {
     if (this.initialResumePurpose === "history") {
       this.stagedHistory = await this.readArchivedHistory();
       this.connectionState = "history-ready";
       return;
     }
+    this.validateKorConnection();
     const connectAbort = new AbortController();
     const onStartupAbort = () => connectAbort.abort(this.startupAbort.signal.reason);
     if (this.startupAbort.signal.aborted) {
@@ -4847,6 +4866,37 @@ export class CodexAppServerAgentSession implements AgentSession {
     }
   }
 
+  private async restoreThreadProvider(
+    params: Record<string, unknown>,
+    codexConfig: Record<string, unknown> | null,
+    kor?: KorModel,
+  ): Promise<void> {
+    const customConfig = this.deps.customCodexConfig;
+    if (this.client && (kor || customConfig) && codexConfig) {
+      const metadata = toObjectRecord(
+        await this.client.request("thread/read", {
+          threadId: this.currentThreadId,
+          includeTurns: false,
+        }),
+      );
+      const savedProvider = toObjectRecord(metadata?.thread)?.modelProvider;
+      if (kor && savedProvider !== params.modelProvider) {
+        throw new Error("This Codex thread belongs to another connection. Open a new chat.");
+      }
+      if (customConfig) {
+        // Use the thread's provider when it belongs to this custom provider.
+        // Keep the explicit selection for other threads so Codex can reject a mismatch.
+        const provider =
+          typeof savedProvider === "string" &&
+          Object.hasOwn(customConfig.model_providers, savedProvider)
+            ? savedProvider
+            : customConfig.model_provider;
+        params.modelProvider = provider;
+        codexConfig.model_provider = provider;
+      }
+    }
+  }
+
   private async ensureThreadLoaded(): Promise<void> {
     if (!this.client || !this.currentThreadId) return;
     // Paseo reads history only when it replays it; the resume response needs no turns.
@@ -4859,35 +4909,23 @@ export class CodexAppServerAgentSession implements AgentSession {
     if (developerInstructions) {
       params.developerInstructions = developerInstructions;
     }
-    const codexConfig = this.buildCodexInnerConfig();
+    const kor = this.korRoute.resolve(this.config.model);
+    const codexConfig = this.buildCodexInnerConfig(kor);
     if (codexConfig) {
       params.config = codexConfig;
+    }
+    if (kor) {
+      params.model = kor.id;
+      params.modelProvider = codexConfig?.model_provider;
     }
     try {
       const loaded = toObjectRecord(await this.client.request("thread/loaded/list", {}));
       const ids = Array.isArray(loaded?.data) ? loaded.data : [];
       if (!ids.includes(this.currentThreadId)) {
-        const customConfig = this.deps.customCodexConfig;
-        if (customConfig && codexConfig) {
-          const metadata = toObjectRecord(
-            await this.client.request("thread/read", {
-              threadId: this.currentThreadId,
-              includeTurns: false,
-            }),
-          );
-          const savedProvider = toObjectRecord(metadata?.thread)?.modelProvider;
-          // Use the thread's provider when it belongs to this custom provider.
-          // Keep the explicit selection for other threads so Codex can reject a mismatch.
-          const provider =
-            typeof savedProvider === "string" &&
-            Object.hasOwn(customConfig.model_providers, savedProvider)
-              ? savedProvider
-              : customConfig.model_provider;
-          params.modelProvider = provider;
-          codexConfig.model_provider = provider;
-        }
+        await this.restoreThreadProvider(params, codexConfig, kor);
         const response = await this.client.request("thread/resume", params);
         this.rememberResolvedSandboxPolicy(response);
+        this.verifyKorThread(response, params);
         this.rememberRestoredCollaborationMode(response);
         this.applyImportedThreadSettings(response);
       }
@@ -4904,6 +4942,7 @@ export class CodexAppServerAgentSession implements AgentSession {
         }
         const response = await this.client.request("thread/resume", params);
         this.rememberResolvedSandboxPolicy(response);
+        this.verifyKorThread(response, params);
         this.rememberRestoredCollaborationMode(response);
         this.applyImportedThreadSettings(response);
         this.logger.info({ threadId }, "Unarchived Codex thread to restore active Paseo agent");
@@ -5053,7 +5092,7 @@ export class CodexAppServerAgentSession implements AgentSession {
     const { approvalPolicy, sandboxPolicyType } = this.applyTurnWorkflowPolicy(params, preset);
 
     if (this.config.model) {
-      params.model = this.config.model;
+      params.model = this.korRoute.resolve(this.config.model)?.id ?? this.config.model;
     }
     const thinkingOptionId = normalizeCodexThinkingOptionId(this.config.thinkingOptionId);
     if (thinkingOptionId) {
@@ -5063,7 +5102,9 @@ export class CodexAppServerAgentSession implements AgentSession {
     if (this.resolvedCollaborationMode) {
       const { mode, settings } = this.resolvedCollaborationMode;
       // Codex requires a model in collaboration settings even after the preference is cleared.
-      const model = settings.model ?? (await this.resolveModelAndThinking()).model;
+      const model = this.config.model?.startsWith("kor:")
+        ? params.model
+        : (settings.model ?? (await this.resolveModelAndThinking()).model);
       params.collaborationMode = { mode, settings: { ...settings, model } };
     }
     if (this.config.cwd) {
@@ -5266,6 +5307,7 @@ export class CodexAppServerAgentSession implements AgentSession {
       if (pendingStart.cancelRequested) {
         throw new AgentTurnStartCanceledError();
       }
+      this.korRoute.resolve(this.config.model);
       const turnStartResponse = await this.client.request(
         "turn/start",
         turnStart.params,
@@ -5394,6 +5436,7 @@ export class CodexAppServerAgentSession implements AgentSession {
       : null;
     if (pendingSteer) this.pendingSubmissions.push(pendingSteer);
     try {
+      this.korRoute.resolve(this.config.model);
       const response = await admission.client.request(
         "turn/steer",
         {
@@ -5580,6 +5623,10 @@ export class CodexAppServerAgentSession implements AgentSession {
   }
 
   async setModel(modelId: string | null): Promise<void> {
+    if (this.currentThreadId || this.pendingForegroundStart) {
+      checkCodexModelChange(this.config.model, modelId);
+    }
+    this.korRoute.resolve(modelId);
     this.config.model = modelId ?? undefined;
     this.refreshResolvedCollaborationMode();
     this.cachedRuntimeInfo = null;
@@ -5992,14 +6039,15 @@ export class CodexAppServerAgentSession implements AgentSession {
     let failure: unknown = null;
     let cut: ConversationRewindCut | null = null;
     try {
+      const kor = this.korRoute.resolve(this.config.model);
       cut = await revertCodexConversation({
         client,
         threadId: threadBefore,
         messageId: input.messageId,
         cwd: this.config.cwd ?? null,
-        model: this.config.model ?? null,
+        model: kor?.id ?? this.config.model ?? null,
         serviceTier: this.serviceTier,
-        config: this.buildCodexInnerConfig(),
+        config: this.buildCodexInnerConfig(kor),
         developerInstructions: this.threadDeveloperInstructions(),
         userMessageTurns: this.codexUserMessageTurns(),
         threadRollbackAvailable: this.threadRollbackAvailable,
@@ -6566,6 +6614,7 @@ export class CodexAppServerAgentSession implements AgentSession {
       }
       this.pendingManualCompactionStarts += 1;
       try {
+        this.korRoute.resolve(this.config.model);
         await this.client.request("thread/compact/start", {
           threadId: this.currentThreadId,
         });
@@ -6641,6 +6690,12 @@ export class CodexAppServerAgentSession implements AgentSession {
     }
     let configuredDefaults: CodexConfiguredDefaults = {};
     let model = this.config.model;
+    if (model && this.korRoute.resolve(model)) {
+      return {
+        model,
+        thinkingOptionId: normalizeCodexThinkingOptionId(this.config.thinkingOptionId),
+      };
+    }
     let thinkingOptionId = normalizeCodexThinkingOptionId(this.config.thinkingOptionId);
     if (!model || !thinkingOptionId) {
       configuredDefaults = await readCodexConfiguredDefaults(this.client, this.logger);
@@ -6708,6 +6763,7 @@ export class CodexAppServerAgentSession implements AgentSession {
 
     const { params, approvalPolicy, sandbox } = this.buildThreadStartRequest(model);
     const rawResponse = await this.client.request("thread/start", params);
+    this.verifyKorThread(rawResponse, params);
     this.rememberResolvedSandboxPolicy(rawResponse);
     const response = toObjectRecord(rawResponse);
     const threadRecord = toObjectRecord(response?.thread);
@@ -6731,6 +6787,14 @@ export class CodexAppServerAgentSession implements AgentSession {
     this.instructionSnapshot.recordNewThread(threadId);
   }
 
+  private verifyKorThread(raw: unknown, params: Record<string, unknown>): void {
+    if (!this.config.model?.startsWith("kor:")) return;
+    const response = toObjectRecord(raw);
+    if (response?.model !== params.model || response?.modelProvider !== params.modelProvider) {
+      throw new Error("Codex did not confirm the requested model and connection.");
+    }
+  }
+
   private buildThreadStartRequest(model: string): {
     params: Record<string, unknown>;
     approvalPolicy?: string;
@@ -6739,10 +6803,12 @@ export class CodexAppServerAgentSession implements AgentSession {
     const preset = MODE_PRESETS[this.currentMode] ?? MODE_PRESETS[DEFAULT_CODEX_MODE_ID];
     const approvalPolicy = this.hasWorkflowModeOverride ? preset.approvalPolicy : undefined;
     const sandbox = this.hasWorkflowModeOverride ? preset.sandbox : undefined;
-    const innerConfig = this.buildCodexInnerConfig();
+    const kor = this.korRoute.resolve(model);
+    const innerConfig = this.buildCodexInnerConfig(kor);
     const developerInstructions = this.threadDeveloperInstructions();
     const params: Record<string, unknown> = {
-      model,
+      model: kor?.id ?? model,
+      ...(kor ? { modelProvider: innerConfig?.model_provider } : {}),
       cwd: this.config.cwd ?? null,
       ...(approvalPolicy && this.providerOptions.approval_policy === undefined
         ? { approvalPolicy }
@@ -6758,10 +6824,11 @@ export class CodexAppServerAgentSession implements AgentSession {
     return { params, approvalPolicy, sandbox };
   }
 
-  private buildCodexInnerConfig(): Record<string, unknown> | null {
+  private buildCodexInnerConfig(kor?: KorModel): Record<string, unknown> | null {
     const innerConfig: Record<string, unknown> = {};
     const { service_tier: _tier, plan_mode: _plan, ...codexConfig } = this.providerOptions;
     Object.assign(innerConfig, codexConfig);
+    if (kor) Object.assign(innerConfig, this.korRoute.bind(kor));
     if (this.deps.customCodexConfig) {
       Object.assign(innerConfig, this.deps.customCodexConfig);
     }
@@ -9426,7 +9493,10 @@ export class CodexAppServerAgentClient implements AgentClient {
       ),
     ]);
     return {
-      models,
+      models:
+        this.deps.providerInstance?.extends === CODEX_PROVIDER
+          ? models
+          : [...models, ...codexKorCatalog()],
       defaultModeId: autoReviewEnabled ? "auto-review" : DEFAULT_CODEX_MODE_ID,
       modes: autoReviewEnabled
         ? CODEX_MODES

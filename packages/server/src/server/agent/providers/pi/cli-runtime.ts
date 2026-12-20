@@ -1,3 +1,4 @@
+import { startKorPiExtension } from "./kor-extension.js";
 import { readFile } from "node:fs/promises";
 import { readPiTranscript, type PiTranscript } from "./transcript.js";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
@@ -61,6 +62,12 @@ export class PiCliRuntime implements PiRuntime {
       baseEnv: globalThis.process.env,
       overlays: [launch.env],
     });
+    const toolEnvironment = launch.env;
+    const kor = await startKorPiExtension();
+    if (kor) {
+      launch.argv.push("--extension", kor.path);
+      launch.env = { ...toolEnvironment, PASEO_PI_KOR_TOKEN: kor.token };
+    }
     const [command, ...args] = launch.argv;
     const processLaunch: JsonlRpcLaunch = {
       command,
@@ -77,17 +84,45 @@ export class PiCliRuntime implements PiRuntime {
       defaultRequestTimeoutMs: this.options.requestTimeoutMs,
       ...(spawn ? { spawn: () => spawn(launch) } : {}),
     };
-    const process = new JsonlRpcProcess(processOptions);
+    let process: JsonlRpcProcess;
+    try {
+      process = new JsonlRpcProcess(processOptions);
+    } catch (error) {
+      await kor?.close();
+      throw error;
+    }
+    if (kor)
+      process.closed.addEventListener(
+        "abort",
+        () =>
+          void kor
+            .close()
+            .catch(() => this.options.logger.warn("Pi model extension cleanup failed")),
+        { once: true },
+      );
     if (input.signal?.aborted) {
       await process.close(input.signal.reason);
       input.signal.throwIfAborted();
     }
-    return new PiCliRuntimeSession({
+    const session = new PiCliRuntimeSession({
       process,
       commandsRpcName: this.commandsRpcName,
-      launchEnvironment: launch.env,
+      launchEnvironment: toolEnvironment,
+      closeExtension: kor?.close,
       newSession: input.session === undefined,
     });
+    if (input.model?.startsWith("kor-")) {
+      try {
+        const { model } = await session.getState();
+        if (!model || model.provider + "/" + model.id !== input.model) {
+          throw new Error("Requested Paseo model is unavailable in Pi. Refresh the model list.");
+        }
+      } catch (error) {
+        await session.close();
+        throw error;
+      }
+    }
+    return session;
   }
 }
 
@@ -96,6 +131,7 @@ interface PiCliRuntimeSessionOptions {
   commandsRpcName: string;
   launchEnvironment: Record<string, string>;
   newSession: boolean;
+  closeExtension?: () => Promise<void>;
 }
 
 class PiCliRuntimeSession implements PiRuntimeSession {
@@ -283,6 +319,7 @@ class PiCliRuntimeSession implements PiRuntimeSession {
 
   async close(): Promise<void> {
     await this.options.process.close(new Error("Pi RPC session is closed"));
+    await this.options.closeExtension?.();
   }
 
   request(command: PiRpcCommand, timeoutMs?: number | null): Promise<unknown> {
