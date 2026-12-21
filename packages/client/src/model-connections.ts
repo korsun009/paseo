@@ -1,3 +1,4 @@
+import type { StudioActions } from "./studio.js";
 import { z } from "zod";
 import type { DaemonClient } from "./daemon-client.js";
 
@@ -57,7 +58,26 @@ export function modelConnectionActions(client: Pick<DaemonClient, "invokePluginR
       throw new Error("Model connection unavailable");
     return value;
   }
+  async function studio<T>(method: string, input: unknown): Promise<T> {
+    const response = await client.invokePluginRpc(
+      "kor-model-connections",
+      "studio." + method,
+      input,
+    );
+    if (!response || typeof response !== "object") throw new Error("Studio unavailable");
+    if ("studioError" in response) throw new Error(String(response.studioError));
+    return response as T;
+  }
+  const actions: StudioActions = {
+    listStudioModels: (filter) => studio("models", filter ?? {}),
+    listStudioJobs: (filter) => studio("jobs", filter ?? {}),
+    startStudioJob: (input) => studio("start", input),
+    getStudioJob: (id) => studio("get", { id }),
+    cancelStudioJob: (id) => studio("cancel", { id }),
+    readStudioPreview: (id, index) => studio("preview", { id, index }),
+  };
   return {
+    ...actions,
     listModelConnections: async () => z.array(connection).parse(await read("summaries", {})),
     getModelConnectionUsage: async (id: string) => usage.parse(await read("usage", { id })),
   };

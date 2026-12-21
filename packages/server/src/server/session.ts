@@ -1,4 +1,4 @@
-import { korRpc } from "./agent/kor-models.js";
+import { korRpc, studioRpc } from "./agent/kor-models.js";
 import { findCheckoutMatchingWorkspace } from "./session/workspace-checkout/index.js";
 import { DiffSession } from "./diff/index.js";
 import pLimit from "p-limit";
@@ -3742,6 +3742,30 @@ export class Session {
   private dispatchPluginRpcMessage(msg: SessionInboundMessage): Promise<void> | undefined {
     if (msg.type === "plugin.rpc.invoke.request") {
       if (msg.pluginId === "kor-model-connections") {
+        if (msg.method.startsWith("studio.")) {
+          const permissions = [
+            "daemon.manage",
+            "access.manage",
+            "workspace.read",
+            "workspace.write",
+          ] as const;
+          const caller = this.getPluginRpcCaller?.();
+          if (!caller || !this.authorization.allows(permissions))
+            throw new PluginAccessDeniedError(msg.pluginId, msg.method, permissions);
+          return this.workspaceRegistry.listAll().then(async (workspaces) => {
+            const roots = workspaces.flatMap((w) =>
+              w.worktreeRoot ? [w.cwd, w.worktreeRoot] : [w.cwd],
+            );
+            const output = await studioRpc(
+              this.paseoHome,
+              caller.account.id,
+              roots,
+              msg.method.slice(7),
+              msg.input,
+            );
+            return this.replyPluginRpc(msg, output, permissions);
+          });
+        }
         const required = ["daemon.manage", "access.manage"] as const;
         if (!this.authorization.allows(required)) {
           throw new PluginAccessDeniedError(msg.pluginId, msg.method, required);

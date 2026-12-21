@@ -1,3 +1,6 @@
+import { studioCatalog } from "./kor-studio-catalog.js";
+import { StudioHost } from "./kor-studio-host.js";
+import type { StudioModel } from "@getpaseo/client";
 import { fetchConnectionUsage } from "./kor-usage.js";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -60,7 +63,12 @@ const definition = z.object({
   reasoning: z.boolean().optional(),
 });
 type Def = z.infer<typeof definition>;
-type Entry = z.infer<typeof entrySchema> & { apiKey: string; catalog: Def[]; error?: string };
+type Entry = z.infer<typeof entrySchema> & {
+  apiKey: string;
+  studio?: StudioModel[];
+  catalog: Def[];
+  error?: string;
+};
 export type KorModel = Def & {
   connectionId: string;
   label: string;
@@ -79,7 +87,9 @@ function convert(row: Record<string, unknown>): Def[] {
     (Array.isArray(row.output_modalities) &&
       row.output_modalities.length > 0 &&
       !row.output_modalities.includes("text")) ||
-    /embed|rerank|speech|audio|image|video|moderation|music/.test(category) ||
+    /embed|rerank|speech|audio|image|video|moderation|music|3d|ocr|decision|classif/.test(
+      category,
+    ) ||
     caps.tool_calling === false ||
     caps.tools === false ||
     row.supports_tool_calling === false
@@ -97,8 +107,12 @@ function convert(row: Record<string, unknown>): Def[] {
   ];
 }
 class CatalogFailure extends Error {}
+function validateCatalog(data: unknown, key: string) {
+  if (key.length >= 8 && JSON.stringify(data).includes(key)) throw new Error();
+}
 async function discover(entry: Entry, request: typeof fetch) {
   const models = new Map<string, Def>();
+  const records: Record<string, unknown>[] = [];
   const url = new URL(entry.baseUrl + "/models");
   const anthropic = entry.api === "messages";
   const headers: Record<string, string> = anthropic
@@ -129,6 +143,8 @@ async function discover(entry: Entry, request: typeof fetch) {
         last_id: z.string().optional(),
       })
       .parse(JSON.parse(Buffer.concat(chunks).toString()));
+    validateCatalog(body.data, entry.apiKey);
+    records.push(...body.data);
     for (const row of body.data) {
       if (
         entry.api === "responses" &&
@@ -141,7 +157,13 @@ async function discover(entry: Entry, request: typeof fetch) {
         continue;
       for (const model of convert(row)) models.set(model.id, model);
     }
-    if (!body.has_more) return [...models.values()];
+    if (!body.has_more) {
+      entry.studio = studioCatalog(
+        { id: entry.id, label: entry.label, kind: entry.kind, api: entry.api },
+        records,
+      );
+      return [...models.values()];
+    }
     const cursor = body.last_id ?? body.data.at(-1)?.id;
     const param = anthropic ? "after_id" : "after";
     if (typeof cursor !== "string" || cursor === url.searchParams.get(param)) throw new Error();
@@ -227,6 +249,7 @@ export class KorConnections {
     return result;
   }
   private entries: Entry[] = [];
+  readonly studio: StudioHost;
   private failed = false;
   private checkedAt = 0;
   hasAutomaticCatalog() {
@@ -244,6 +267,7 @@ export class KorConnections {
     private request = fetch,
   ) {
     this.file = join(home, "kor-models.json");
+    this.studio = new StudioHost(home, () => this.entries);
   }
   async load() {
     try {
@@ -257,7 +281,12 @@ export class KorConnections {
         .map((row) => {
           const e = entrySchema.parse(row);
           if (!e.apiKey) throw new Error();
-          return Object.assign(e, { apiKey: e.apiKey, catalog: row.catalog, error: row.error });
+          return Object.assign(e, {
+            apiKey: e.apiKey,
+            catalog: row.catalog,
+            error: row.error,
+            studio: Array.isArray(row.studio) ? (row.studio as StudioModel[]) : [],
+          });
         });
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") this.failed = true;
@@ -299,6 +328,7 @@ export class KorConnections {
       await rename(tmp, this.file);
       this.entries = entries;
       this.usage.clear();
+      await this.studio.sourcesChanged();
     } finally {
       await rm(tmp, { force: true });
     }
@@ -306,6 +336,10 @@ export class KorConnections {
   private async update(entry: Entry) {
     if (entry.modelIds?.length) {
       entry.catalog = [...new Set(entry.modelIds)].map((id) => ({ id, name: id }));
+      entry.studio = studioCatalog(
+        { id: entry.id, label: entry.label, kind: entry.kind, api: entry.api },
+        entry.catalog,
+      );
       return;
     }
     try {
@@ -313,7 +347,10 @@ export class KorConnections {
       delete entry.error;
     } catch (e) {
       entry.error = e instanceof CatalogFailure ? e.message : "Catalog unavailable";
-      if (["HTTP 401", "HTTP 403"].includes(entry.error)) entry.catalog = [];
+      if (["HTTP 401", "HTTP 403"].includes(entry.error)) {
+        entry.catalog = [];
+        entry.studio = [];
+      }
     }
   }
   rpc(method: string, input: unknown) {
@@ -380,6 +417,16 @@ export async function initializeKor(home: string) {
   await connections.load();
   current = connections;
   return connections;
+}
+export async function studioRpc(
+  home: string,
+  account: string,
+  projects: string[],
+  method: string,
+  input: unknown,
+) {
+  if (!current || current.home !== home) return { studioError: "Studio unavailable" };
+  return current.studio.call(account, projects, method, input);
 }
 export function korRpc(home: string, method: string, input: unknown) {
   if (!current || current.home !== home) throw new Error("Connection storage unavailable");

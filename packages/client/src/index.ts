@@ -1,3 +1,10 @@
+export type {
+  StudioActions,
+  StudioJob,
+  StudioModel,
+  StudioOperation,
+  StudioInput,
+} from "./studio.js";
 import { modelConnectionActions } from "./model-connections.js";
 export type { ModelConnectionUsage, ModelConnectionSummary } from "./model-connections.js";
 import { CLIENT_CAPS } from "@getpaseo/protocol/client-capabilities";

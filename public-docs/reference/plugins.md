@@ -642,6 +642,50 @@ with this key can appear. Official OpenRouter and DeepSeek bases support their o
 credit endpoints when permitted. Other compatible endpoints can expose rate limits
 in response headers on GET /models. There is no generic billing fallback or key export.
 
+### Studio jobs (kor 0.4)
+
+Open **New tab → Нейростудия** in a workspace for the built-in example.
+Approve only trusted plugins. Server handlers use the caller's permissions
+(`daemon.manage`, `access.manage`, `workspace.read`, `workspace.write`).
+These permissions cover the account. There is no separate per-plugin spending cap.
+A start can send project data to a provider and incur charges. Show the selected
+source, model, route, file and number of submissions before asking for confirmation.
+
+```ts
+const api = context.paseo.providers;
+const page = await api.listStudioModels({ operation: "image", query, offset: 0 });
+// Bind the user's explicit selection to this page. Never substitute another route.
+const choice = page.models.find(m => m.connectionId === connectionId && m.model === model);
+if (!choice?.verified) throw new Error("Route unavailable");
+const job = await api.startStudioJob({
+  connectionId, model, operation: choice.operation, route: choice.route,
+  project, session, prompt, requestId,
+});
+const latest = await api.getStudioJob(job.id);
+```
+
+Refresh the connection in host settings to populate older catalogs. Pages contain
+up to 100 routes independent of the agent model selection. A verified route means
+the host has an adapter. Access, price and availability depend on the provider.
+The host supports images and edits, video, 3D, speech, transcription, music,
+embeddings, reranking, vision, OCR and decisions. Search, System One and downloads
+from arbitrary external URLs are unavailable. Adapters expect complete replies
+or supported job tickets. No automatic substitution of subscriptions or paid APIs.
+
+Use the absolute workspace folder as `project`, a session name, and a stable
+`requestId` per confirmed submission. Reuse that ID on reconnect. Use a new ID
+for each variant. For edits, vision, OCR and transcription supply `inputPath`
+relative to the project (up to 24 MiB). Use `items` for ranking or selection.
+The host keeps job parameters including prompts under the host profile in
+`studio/`. Files are created in the project and may be included in version control.
+
+`listStudioJobs({ project, session })` returns the latest 100 matches with a text
+preview. Read details with `getStudioJob(id)`. Large text over 16,000 characters
+is saved as a file. Use `readStudioPreview(id, index)` for images up to 2 MiB.
+Reading jobs resumes eligible tickets after restart. An interrupted submission
+without a ticket is never replayed. `cancelStudioJob(id)` stops local work only.
+A provider can continue processing and billing.
+
 ### Usage sources
 
 **Requires Paseo 0.11.** Register a source from your server entry with
