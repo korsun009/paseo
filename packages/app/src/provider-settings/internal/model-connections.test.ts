@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { openConnection, connectionInput, callConnections, selectKind } from "./model-connections";
+import {
+  filterCatalog,
+  changeSelection,
+  openConnection,
+  connectionInput,
+  callConnections,
+  selectKind,
+} from "./model-connections";
 
 const entry = {
   id: "model-test",
@@ -35,6 +42,7 @@ describe("model connections", () => {
     const input = connectionInput({
       ...openConnection(entry),
       apiKey: "test-key",
+      manual: true,
       models: "a/b/c\na/b/c\nx/y",
     });
     if (!input) throw new Error("Missing input");
@@ -71,4 +79,71 @@ describe("model connections", () => {
   ])("blocks unsafe %s", (baseUrl) => {
     expect(connectionInput({ ...openConnection(entry), baseUrl, apiKey: "test-key" })).toBeNull();
   });
+});
+
+const catalog = [
+  { id: "org/family/one", name: "First", contextWindow: 64000 },
+  { id: "org/two", name: "Second" },
+  { id: "other/one", name: "First" },
+  { id: "standalone", name: "Standalone" },
+];
+describe("connection catalog", () => {
+  it("selects only matching source and query, preserving hidden and temporarily missing IDs", () => {
+    const visible = filterCatalog(catalog, "org", "FIRST");
+    expect(visible).toEqual([catalog[0]]);
+    expect(filterCatalog(catalog, "", "FAMILY/ONE")).toEqual(visible);
+    expect(filterCatalog(catalog, null, "")).toEqual([catalog[3]]);
+    expect(changeSelection(catalog, ["missing", "other/one"], visible, true)).toEqual([
+      "missing",
+      "other/one",
+      "org/family/one",
+    ]);
+    expect(changeSelection(catalog, undefined, visible, false)).toEqual([
+      "org/two",
+      "other/one",
+      "standalone",
+    ]);
+  });
+  it("distinguishes all including new models, none, and a fixed set after refresh", () => {
+    const draft = openConnection({ ...entry, catalog, selectedIds: ["org/two"] });
+    const updated = { ...draft, catalog: [...catalog, { id: "new", name: "New" }] };
+    expect(connectionInput(updated)?.selectedIds).toEqual(["org/two"]);
+    expect(connectionInput({ ...updated, selectedIds: [] })?.selectedIds).toEqual([]);
+    expect(connectionInput({ ...updated, selectedIds: undefined })).not.toHaveProperty(
+      "selectedIds",
+    );
+    expect(connectionInput({ ...updated, manual: true, models: "x/y" })).not.toHaveProperty(
+      "selectedIds",
+    );
+    expect(connectionInput({ ...updated, manual: true, models: " " })).toBeNull();
+  });
+  it("previews the complete catalog without filters or manual IDs", async () => {
+    const invokePluginRpc = vi
+      .fn()
+      .mockResolvedValue({ ...reply, korCatalogVersion: 1, connections: [{ ...entry, catalog }] });
+    const draft = openConnection({ ...entry, catalog, selectedIds: ["org/two"] });
+    const input = connectionInput(draft);
+    if (!input) throw new Error("Missing input");
+    const result = await callConnections({ invokePluginRpc }, "preview", input);
+    expect(result[0]?.catalog).toEqual(catalog);
+    expect(invokePluginRpc.mock.calls[1]).toEqual([
+      "kor-model-connections",
+      "preview",
+      connectionInput(openConnection(entry)),
+    ]);
+  });
+  it.each(["preview", "save"] as const)(
+    "blocks %s with selected IDs before sending the key to a pre-catalog daemon",
+    async (method) => {
+      const invokePluginRpc = vi.fn().mockResolvedValue(reply);
+      const input = connectionInput({
+        ...openConnection(entry),
+        apiKey: "test-key",
+        selectedIds: [],
+      });
+      if (!input) throw new Error("Missing input");
+      await expect(callConnections({ invokePluginRpc }, method, input)).rejects.toThrow();
+      expect(invokePluginRpc.mock.calls).toEqual([["kor-model-connections", "list", {}]]);
+    },
+  );
 });

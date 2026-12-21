@@ -8,6 +8,7 @@ import type { AgentProviderDefinition } from "@getpaseo/protocol/provider-manife
 import type { DraftCommandTarget } from "@/agent-commands";
 import { i18n } from "@/i18n/i18next";
 import { compareMatchScores, scoreTextFields } from "@getpaseo/protocol/search/text-match";
+import { connectionModelDisplay, connectionModelPath } from "./connection-model-display";
 import { filterSelectableModels } from "./model-catalog";
 
 export interface ProviderSelectionModelRow {
@@ -21,6 +22,7 @@ export interface ProviderSelectionModelRow {
   providerLabel: string;
   modelId: string;
   modelLabel: string;
+  connection?: { name: string; path: string };
   description?: string;
   isDefault?: boolean;
   /** A previous release, folded behind the current models. */
@@ -63,16 +65,20 @@ function buildModelRows(
   providerLabel: string,
   models: AgentModelDefinition[],
 ): ProviderSelectionModelRow[] {
-  return models.map((model) => ({
-    favoriteKey: buildModelRowKey(provider, model.id),
-    provider,
-    providerLabel,
-    modelId: model.id,
-    modelLabel: model.label,
-    description: model.description ?? model.id,
-    isDefault: model.isDefault,
-    ...(model.legacy ? { legacy: true } : {}),
-  }));
+  return models.map((model) => {
+    const display = connectionModelDisplay(model);
+    return {
+      favoriteKey: buildModelRowKey(provider, model.id),
+      provider,
+      providerLabel,
+      modelId: model.id,
+      modelLabel: display?.label ?? model.label,
+      description: display?.description ?? model.description ?? model.id,
+      ...(display ? { connection: { name: display.name, path: display.path } } : {}),
+      isDefault: model.isDefault,
+      ...(model.legacy ? { legacy: true } : {}),
+    };
+  });
 }
 
 function buildSyntheticDefaultRow(
@@ -224,7 +230,7 @@ export function resolveSelectedModelLabel(input: {
   const model = provider.modelSelection.rows.find((entry) => entry.modelId === input.selectedModel);
   const selectedModel = input.selectedModel.trim();
   if (!model && selectedModel) {
-    return selectedModel;
+    return connectionModelPath(selectedProvider, selectedModel) ?? selectedModel;
   }
   const defaultModel = provider.modelSelection.rows.find((row) => row.isDefault);
   return (
@@ -255,7 +261,12 @@ export function matchesModelSearch(
 }
 
 function getModelRowSearchFields(row: ProviderSelectionModelRow): string[] {
-  return [row.modelLabel, row.modelId, row.providerLabel, row.description ?? ""];
+  return [
+    row.modelLabel,
+    row.connection?.path ?? row.modelId,
+    row.providerLabel,
+    row.description ?? "",
+  ];
 }
 
 export function scoreModelRow(row: ProviderSelectionModelRow, normalizedQuery: string) {

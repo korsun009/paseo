@@ -3747,7 +3747,7 @@ export class Session {
           throw new PluginAccessDeniedError(msg.pluginId, msg.method, required);
         }
         return korRpc(this.paseoHome, msg.method, msg.input).then(async (output) => {
-          if (msg.method !== "list" && !("error" in output)) {
+          if (["save", "remove", "refresh"].includes(msg.method) && !("error" in output)) {
             const providers = ["pi", "codex"];
             this.providerSnapshotManager.invalidateProviders(providers);
             void this.providerSnapshotManager

@@ -1,3 +1,4 @@
+import { fetchConnectionUsage } from "./kor-usage.js";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile, rm } from "node:fs/promises";
@@ -46,6 +47,7 @@ const entrySchema = z
       .max(8192)
       .regex(/^[!-~]+$/)
       .optional(),
+    selectedIds: z.array(modelId).max(16384).optional(),
     modelIds: z.array(modelId).max(4096).optional(),
   })
   .refine((v) => (v.kind === "anthropic") === (v.api === "messages"));
@@ -74,6 +76,9 @@ function convert(row: Record<string, unknown>): Def[] {
   const category = String(row.type ?? row.model_type ?? "").toLowerCase();
   if (
     !id.success ||
+    (Array.isArray(row.output_modalities) &&
+      row.output_modalities.length > 0 &&
+      !row.output_modalities.includes("text")) ||
     /embed|rerank|speech|audio|image|video|moderation|music/.test(category) ||
     caps.tool_calling === false ||
     caps.tools === false ||
@@ -181,7 +186,46 @@ async function protect(raw: Buffer, decode = false): Promise<Buffer> {
     proc.stdin.end(raw.toString("base64"));
   });
 }
+function selected(e: Entry) {
+  if (e.selectedIds === undefined) return e.catalog;
+  const ids = new Set(e.selectedIds);
+  return e.catalog.filter((m) => ids.has(m.id));
+}
+function summary(e: Entry) {
+  return { id: e.id, kind: e.kind, label: e.label, api: e.api, count: selected(e).length };
+}
+function view(entries: Entry[]) {
+  return {
+    korConnectionsVersion: 1,
+    korCatalogVersion: 1,
+    connections: entries.map((e) => ({
+      ...summary(e),
+      baseUrl: e.baseUrl,
+      modelIds: e.modelIds,
+      selectedIds: e.selectedIds,
+      error: e.error,
+      catalog: e.catalog.map(({ id, name: title, contextWindow }) => ({
+        id,
+        name: title,
+        contextWindow,
+      })),
+    })),
+  };
+}
 export class KorConnections {
+  private readonly usage = new Map<
+    string,
+    { time: number; result: ReturnType<typeof fetchConnectionUsage> }
+  >();
+  private meter(id: string) {
+    const e = this.entries.find((c) => c.id === id);
+    if (!e) return { error: "Unknown connection" };
+    const cached = this.usage.get(id);
+    if (cached && Date.now() - cached.time < 30000) return cached.result;
+    const result = fetchConnectionUsage(e, this.request);
+    this.usage.set(id, { time: Date.now(), result });
+    return result;
+  }
   private entries: Entry[] = [];
   private failed = false;
   private checkedAt = 0;
@@ -221,9 +265,14 @@ export class KorConnections {
   }
   models(): KorModel[] {
     return this.entries.flatMap((e) =>
-      e.catalog.map(
+      selected(e).map(
         (m): KorModel => ({
-          ...m,
+          id: m.id,
+          name: m.name,
+          contextWindow: m.contextWindow,
+          maxTokens: m.maxTokens,
+          reasoning: m.reasoning,
+          vision: m.vision,
           connectionId: e.id,
           label: e.label,
           baseUrl: e.baseUrl,
@@ -249,6 +298,7 @@ export class KorConnections {
       });
       await rename(tmp, this.file);
       this.entries = entries;
+      this.usage.clear();
     } finally {
       await rm(tmp, { force: true });
     }
@@ -267,27 +317,40 @@ export class KorConnections {
     }
   }
   rpc(method: string, input: unknown) {
+    if (method === "usage") {
+      const id = z.object({ id: z.string() }).safeParse(input);
+      return Promise.resolve(id.success ? this.meter(id.data.id) : { error: "Missing connection" });
+    }
     const task = this.tail
       .then(() => this.dispatch(method, input))
       .catch(() => ({ error: "Connection storage unavailable" }));
     this.tail = task;
     return task;
   }
+  private async prepare(input: unknown) {
+    const data = entrySchema.safeParse(input);
+    if (!data.success) return { error: "Invalid connection" };
+    const value = data.data;
+    if (value.modelIds?.length && value.selectedIds !== undefined)
+      return { error: "Conflicting selection modes" };
+    const prev = this.entries.find((e) => e.id === value.id);
+    const apiKey =
+      value.apiKey ??
+      (prev?.baseUrl === value.baseUrl && prev.kind === value.kind ? prev.apiKey : undefined);
+    if (!apiKey) return { error: "Enter a key for this endpoint" };
+    const entry: Entry = { ...value, apiKey, catalog: [] };
+    await this.update(entry);
+    if (entry.error) return { error: entry.error };
+    return entry;
+  }
   private async dispatch(method: string, input: unknown) {
     if (this.failed) return { error: "Cannot unlock saved connections" };
     let next = this.entries.map((e) => ({ ...e }));
-    if (method === "save") {
-      const data = entrySchema.safeParse(input);
-      if (!data.success) return { error: "Invalid connection" };
-      const value = data.data;
-      const prev = next.find((e) => e.id === value.id);
-      const apiKey =
-        value.apiKey ??
-        (prev?.baseUrl === value.baseUrl && prev.kind === value.kind ? prev.apiKey : undefined);
-      if (!apiKey) return { error: "Enter a key for this endpoint" };
-      const entry: Entry = { ...value, apiKey, catalog: [] };
-      await this.update(entry);
-      if (entry.error) return { error: entry.error };
+    if (method === "summaries") return this.entries.map(summary);
+    if (method === "save" || method === "preview") {
+      const entry = await this.prepare(input);
+      if ("error" in entry) return { error: entry.error };
+      if (method === "preview") return view([entry]);
       next = next.filter((e) => e.id !== entry.id).concat(entry);
     } else if (method === "remove" || method === "refresh") {
       const { id } = z.object({ id: z.string().optional() }).parse(input);
@@ -302,21 +365,7 @@ export class KorConnections {
     if (method !== "list" && JSON.stringify(next) !== JSON.stringify(this.entries))
       await this.store(next);
     if (method === "save" || method === "refresh") this.checkedAt = Date.now();
-    return {
-      korConnectionsVersion: 1,
-      connections: this.entries.map(
-        ({ id, kind, label, api, baseUrl, modelIds, catalog, error }) => ({
-          id,
-          kind,
-          label,
-          api,
-          baseUrl,
-          modelIds,
-          count: catalog.length,
-          error,
-        }),
-      ),
-    };
+    return view(this.entries);
   }
 }
 let current: KorConnections | undefined;

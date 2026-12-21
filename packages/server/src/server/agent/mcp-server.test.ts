@@ -1,3 +1,4 @@
+import * as kor from "./kor-models.js";
 import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import { AgentRunState, ForegroundPromptStart } from "./agent-run-state.js";
 import {
@@ -1951,6 +1952,133 @@ describe("create_agent MCP tool", () => {
         initialPrompt: "Do work",
       }),
     ).rejects.toThrow("Caller agent parent-agent has no current workspace");
+  });
+
+  it("pages large Pi model lists and keeps exact multi-segment IDs in connected targets", async () => {
+    const { agentManager, agentStorage } = createTestDeps();
+    const { manager, stub } = createOpenCodeManager();
+    const models = Array.from({ length: 840 }, (_, i) => ({
+      id: "org/team/model-" + i,
+      name: "Example",
+      label: "Relay",
+      api: "anthropic-messages" as const,
+      connectionId: "pi-test",
+      baseUrl: "https://example.invalid",
+      apiKey: "test-secret",
+    }));
+    const catalog = vi.spyOn(kor, "getKorModels").mockReturnValue(models);
+    stub.listModels.mockResolvedValue(
+      models.map((m) => ({
+        provider: "pi",
+        id: "kor-pi-test/" + m.id,
+        label: m.name,
+      })),
+    );
+    try {
+      const server = await createAgentMcpServer({
+        agentManager,
+        agentStorage,
+        providerSnapshotManager: manager,
+        logger,
+      });
+      const list = registeredTool(server, "list_models");
+      const page = await invokeToolWithParsedInput(list, { provider: "pi" });
+      expect(page.structuredContent).toMatchObject({ total: 840, nextOffset: 20 });
+      expect(page.structuredContent.models).toHaveLength(20);
+      const last = await invokeToolWithParsedInput(list, { provider: "pi", offset: 839 });
+      expect(last.structuredContent.models).toMatchObject([
+        {
+          id: "kor-pi-test/org/team/model-839",
+          target: expect.stringMatching(/^pi\/kor@/),
+        },
+      ]);
+      expect(last.structuredContent).not.toHaveProperty("nextOffset");
+    } finally {
+      catalog.mockRestore();
+    }
+  });
+
+  it("searches selected kor models and creates an agent with the exact returned route", async () => {
+    const { agentManager, agentStorage, spies } = createTestDeps();
+    const { manager, stub } = createOpenCodeManager();
+    const model = {
+      id: "org/team/model",
+      name: "Example",
+      label: "Relay",
+      api: "openai-responses" as const,
+      connectionId: "test-source",
+      baseUrl: "https://example.invalid",
+      apiKey: "test-secret",
+    };
+    const catalog = vi
+      .spyOn(kor, "getKorModels")
+      .mockReturnValue([
+        model,
+        { ...model, connectionId: "other", label: "Other" },
+        { ...model, connectionId: "chat", api: "openai-completions" },
+      ]);
+    const id = "kor:test-source/org/team/model";
+    stub.listModels.mockResolvedValue([
+      { provider: "codex", id: "gpt-5.4", label: "Native" },
+      { provider: "codex", id, label: "Example", metadata: { apiKey: "test-secret" } },
+      { provider: "codex", id: "kor:other/org/team/model", label: "Example" },
+      { provider: "codex", id: "kor:chat/org/team/model", label: "Chat" },
+    ]);
+    spies.agentManager.createAgent.mockResolvedValue({
+      id: "test-agent",
+      provider: "codex",
+      cwd: existingCwd,
+      workspaceId: "wks_existing",
+      lifecycle: "idle",
+      currentModeId: null,
+      availableModes: [],
+      config: { title: "Test" },
+    } as ManagedAgent);
+    try {
+      const server = await createAgentMcpServer({
+        agentManager,
+        agentStorage,
+        providerSnapshotManager: manager,
+        logger,
+        listActiveWorkspaces: async () => [
+          { workspaceId: "wks_existing", cwd: existingCwd, kind: "worktree" },
+        ],
+      });
+      const list = registeredTool(server, "list_models");
+      const page = await invokeToolWithParsedInput(list, {
+        provider: "codex",
+        query: "ORG/team",
+        limit: 1,
+      });
+      expect(page.structuredContent).toMatchObject({ total: 2, nextOffset: 1, models: [{ id }] });
+      expect(JSON.stringify(page)).not.toContain("test-secret");
+      const result = await invokeToolWithParsedInput(list, { provider: "codex", query: "relay" });
+      const target = z
+        .array(z.object({ target: z.string() }))
+        .parse(result.structuredContent.models)[0].target;
+      expect(target).toMatch(/^codex\/kor@[0-9a-f]{12}$/);
+      const create = (provider: string) =>
+        registeredTool(server, "create_agent").handler({
+          ...detachedExistingWorkspace("wks_existing"),
+          title: "Test",
+          provider,
+          initialPrompt: "Hello",
+        });
+      await expect(create("codex/kor@/org/team/model")).rejects.toThrow(/ambiguous/i);
+      await expect(create("codex/kor:chat/org/team/model")).rejects.toThrow(/unavailable/i);
+      await expect(create(target.replace("codex/", "pi/"))).rejects.toThrow(/unavailable/i);
+      expect(spies.agentManager.createAgent).not.toHaveBeenCalled();
+      catalog.mockReturnValue([{ ...model, label: "Renamed" }]);
+      await create(target);
+      expect(spies.agentManager.createAgent.mock.calls[0]?.[0]).toMatchObject({
+        provider: "codex",
+        model: id,
+      });
+      catalog.mockReturnValue([]);
+      await expect(create(target)).rejects.toThrow(/unavailable/i);
+    } finally {
+      catalog.mockRestore();
+    }
   });
 
   it("attaches create_agent to an existing workspace id", async () => {
@@ -5164,7 +5292,8 @@ describe("send_agent_prompt MCP tool", () => {
       lifecycle: "running",
       currentModeId: null,
       availableModes: [],
-      config: { title: "Child" },
+      provider: "codex",
+      config: { title: "Child", model: "kor:test/org/team/model" },
     } as ManagedAgent;
     spies.agentManager.getAgent.mockImplementation((agentId: string) => {
       if (agentId === "parent-agent") return parentAgent;
@@ -5197,6 +5326,8 @@ describe("send_agent_prompt MCP tool", () => {
       deliveryStatus: "queued",
       subscribed: false,
     });
+    expect(childAgent.config.model).toBe("kor:test/org/team/model");
+    expect(spies.agentManager.setAgentModel).not.toHaveBeenCalled();
     expect(unsubscribedResponse.structuredContent.guidance).toContain("subscribe_agent");
     expect(await serverSubscriptionStores.get(server)!.list()).toHaveLength(0);
 

@@ -53,6 +53,35 @@ describe("combined model selector data", () => {
     };
   }
 
+  it.each([
+    ["pi", "kor-"],
+    ["codex", "kor:"],
+  ] as const)("keeps %s connection IDs out of labels and search", (provider, prefix) => {
+    const route = "openai/team/gpt-5.4";
+    const id = prefix + "model-aaa111bbb222/" + route;
+    const entry = buildSelectorProvider(
+      snapshotEntry({
+        provider,
+        models: [{ provider, id, label: route + " · OmniRoute", description: id }],
+      }),
+    );
+    if (entry.modelSelection.kind !== "models") throw new Error("Missing model catalog");
+    const [row] = entry.modelSelection.rows;
+    expect(row.modelId).toBe(id);
+    expect(row.modelLabel).toBe("gpt-5.4 · OmniRoute");
+    expect(row.description).toBe("openai/team · OmniRoute");
+    expect(matchesModelSearch(row, "aaa111bbb222")).toBe(false);
+    expect(matchesModelSearch(row, route)).toBe(true);
+    expect(matchesModelSearch(row, "omniroute gpt")).toBe(true);
+    expect(
+      resolveSelectedModelLabel({
+        providers: [entry],
+        selectedProvider: provider,
+        selectedModel: id + "-other",
+        isLoading: false,
+      }),
+    ).toBe(route + "-other");
+  });
   it("builds selector providers from ready enabled snapshot entries", () => {
     expect(
       buildSelectableProviderSelectorProviders(

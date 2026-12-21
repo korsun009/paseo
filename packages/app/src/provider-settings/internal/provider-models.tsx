@@ -18,6 +18,7 @@ import { ToolbarButton, paneContentToolbarIconSize } from "@/components/ui/pane-
 import { SearchField } from "@/components/ui/search-field";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { useDaemonConfig } from "@/hooks/use-daemon-config";
+import { connectionModelDisplay } from "@/provider-selection/connection-model-display";
 import { useHostFeature } from "@/runtime/host-features";
 import { CODE_SURFACE_DATASET } from "@/styles/code-surface";
 import { settingsStyles } from "@/styles/settings";
@@ -107,7 +108,10 @@ export function ProviderModels({
     () =>
       q === "" && curating
         ? arrangeShownFirst(discoveredModels, arrangement.shownModels)
-        : rankModels(discoveredModels, q, (m) => [m.label, m.id, m.description ?? ""]),
+        : rankModels(discoveredModels, q, (m) => {
+            const display = connectionModelDisplay(m);
+            return display ? [display.label, display.path] : [m.label, m.id, m.description ?? ""];
+          }),
     [arrangement.shownModels, curating, discoveredModels, q],
   );
   const filteredCustom = useMemo(
@@ -257,7 +261,7 @@ export function ProviderModels({
 /** How many models the provider reports, when it last reported them, and the way to ask again. */
 function DiscoveredTrailing({ count, refresh }: { count: number; refresh: ProviderRefresh }) {
   const checked = useCheckedLabel(refresh);
-  const facts = [count > 0 ? String(count) : null, checked].filter(Boolean).join(" · ");
+  const facts = [count > 0 ? String(count) : null, checked].filter(Boolean).join(" В· ");
   return (
     <View style={styles.headerTrailing}>
       {facts ? (
@@ -338,20 +342,21 @@ function ShownModelRow({
 }
 
 function ModelRowText({ model }: { model: AgentModelDefinition }) {
+  const display = connectionModelDisplay(model);
+  const title = display?.name ?? model.label;
+  const detail =
+    display?.description ?? (model.description || (model.id !== title ? model.id : ""));
   return (
-    <>
-      <Text style={styles.modelTitle} numberOfLines={1}>
-        {model.label}
+    <View style={styles.modelCopy}>
+      <Text style={styles.modelTitle} numberOfLines={2}>
+        {title}
       </Text>
-      <Text style={styles.monoHint} numberOfLines={1} selectable dataSet={CODE_SURFACE_DATASET}>
-        {model.id}
-      </Text>
-      {model.description ? (
-        <Text style={styles.descriptionInline} numberOfLines={1}>
-          {model.description}
+      {detail && detail !== title ? (
+        <Text style={styles.descriptionInline} numberOfLines={2}>
+          {detail}
         </Text>
       ) : null}
-    </>
+    </View>
   );
 }
 
@@ -530,8 +535,8 @@ const styles = StyleSheet.create((theme) => ({
     color: theme.colors.foregroundMuted,
     flexShrink: 0,
   },
+  modelCopy: { flex: 1, minWidth: 0, gap: theme.spacing[1] },
   descriptionInline: {
-    flex: 1,
     fontSize: theme.fontSize.sm,
     color: theme.colors.foregroundMuted,
   },

@@ -896,6 +896,20 @@ export function ModelRow({
   );
 
   const description = showProviderLabel ? buildProviderQualifiedDescription(row) : row.description;
+  const title = (
+    <>
+      <Text numberOfLines={1} style={styles.browserRowLabel}>
+        {row.connection?.name ?? row.modelLabel}
+      </Text>
+      {tag ? (
+        <View style={styles.browserRowTag}>
+          <Text numberOfLines={1} style={styles.browserRowTagText}>
+            {tag}
+          </Text>
+        </View>
+      ) : null}
+    </>
+  );
   const primary = profiledRows[profiledRows.length - 1];
 
   const handleCreateProfile = useCallback(() => {
@@ -1026,19 +1040,18 @@ export function ModelRow({
           ]}
         >
           <View style={styles.browserRowLeading}>{leadingSlot}</View>
-          <View style={[styles.browserRowText, description && styles.browserRowTextInline]}>
-            <Text numberOfLines={1} style={styles.browserRowLabel}>
-              {row.modelLabel}
-            </Text>
-            {tag ? (
-              <View style={styles.browserRowTag}>
-                <Text numberOfLines={1} style={styles.browserRowTagText}>
-                  {tag}
-                </Text>
-              </View>
-            ) : null}
+          <View
+            style={[
+              styles.browserRowText,
+              description && !row.connection && styles.browserRowTextInline,
+            ]}
+          >
+            {row.connection ? <View style={styles.browserRowTextInline}>{title}</View> : title}
             {description ? (
-              <Text numberOfLines={1} style={styles.browserRowDescription}>
+              <Text
+                numberOfLines={1}
+                style={row.connection ? styles.connectionDescription : styles.browserRowDescription}
+              >
                 {description}
               </Text>
             ) : null}
@@ -2171,6 +2184,7 @@ const styles = StyleSheet.create((theme) => ({
     fontSize: theme.fontSize.sm,
     color: theme.colors.foregroundMuted,
   },
+  connectionDescription: { fontSize: theme.fontSize.sm, color: theme.colors.foregroundMuted },
   browserRowDescription: {
     fontSize: theme.fontSize.sm,
     color: theme.colors.foregroundMuted,

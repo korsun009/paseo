@@ -611,6 +611,37 @@ async status({ launch }) {
 Paseo calls `status` each time it checks whether the provider is available, not only for the
 report. The report does not wrap lines, so write short rows.
 
+### Model connection metering (kor 0.3)
+
+A trusted server plugin can use the current host through its Paseo API. The caller needs
+`daemon.manage` and `access.manage`. Handle a missing or inaccessible connection.
+Ask on demand, for example when opening an account panel.
+
+```ts
+const { providers } = context.paseo;
+if (typeof providers.listModelConnections === "function") {
+  const sources = await providers.listModelConnections();
+  const source = sources.find((item) => item.id === selectedConnectionId);
+  if (source) {
+    const report = await providers.getModelConnectionUsage(source.id);
+    // Check report.status before rendering its fields.
+  }
+}
+```
+
+The list returns only id, label, kind, api and selected model count. Reports are cached
+per connection for 30 seconds. They expose no key, API address or raw account identifier.
+Use the opaque account ref within its connection. Respect available, stale, fetchedAt and
+each window's resetAt. Keep an unknown window name unchanged. Status values are `ok`,
+`unauthorized`, `unsupported`, `rate_limited` and `unavailable`. Missing amounts are
+unknown, never zero. The key budget (USD spent, limit and remaining) is distinct from
+prepaid balances and from per-account percentage windows. A key can have no budget.
+
+OmniRoute reads GET /me/status relative to the configured API base. Only quotas shared
+with this key can appear. Official OpenRouter and DeepSeek bases support their own
+credit endpoints when permitted. Other compatible endpoints can expose rate limits
+in response headers on GET /models. There is no generic billing fallback or key export.
+
 ### Usage sources
 
 **Requires Paseo 0.11.** Register a source from your server entry with

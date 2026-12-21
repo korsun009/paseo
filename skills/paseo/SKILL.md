@@ -112,7 +112,7 @@ Agent-scoped `create_agent` defaults `subscribe` to `true` when attached (`detac
 
 ## Sending prompts to agents
 
-**`send_agent_prompt`** — `{ agentId, prompt, activeTurnBehavior? }`. Sends a follow-up to an existing agent and returns at once.
+**`send_agent_prompt`** — `{ agentId, prompt, activeTurnBehavior? }`. Sends a follow-up using the recipient’s current model and returns at once. A unique agent ID prefix is enough.
 
 Leave `activeTurnBehavior` out unless you want non-default handling when the agent is mid-turn:
 
@@ -142,7 +142,7 @@ If no profile fits, or no profiles are configured, use the provider discovery to
 
 **`list_providers`** — compact provider availability and modes.
 
-**`list_models`** — full model list for one provider. Use only when you need model IDs or thinking options; the list can be large.
+**`list_models`** — search one provider by model ID, name or connection. For example, pass `{"provider":"pi","query":"qwen coder"}`. The first page contains up to 20 models. Pass `nextOffset` as `offset` with the same query to continue. Copy the chosen row’s `target` into `create_agent.provider` or `inspect_provider.provider`. A connected model has a short target such as `pi/kor@3c91a87df122`. Use the value returned for that host and engine. If a target is unavailable, search again before choosing another connection. Start a new chat to change a connected Codex model.
 
 **`inspect_provider`** — compact provider capability and feature inspection. Required: `provider`; pass `cwd` when you are not in an agent-scoped session. Optional: `settings` with draft `model`, `modeId`, `thinkingOptionId`, and `features`.
 

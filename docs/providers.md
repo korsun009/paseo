@@ -271,6 +271,13 @@ Saved provider/model choices are user intent. Catalogue failure must not erase t
 another model. Creation reads the caller's host and directory directly; an earlier global snapshot
 must not settle a project form's initial selection.
 
+For MCP agents, `list_models` searches the selected provider’s catalogue and pages the results
+(20 by default, up to 50). Use the returned `target` as `create_agent.provider`. Connected targets
+are scoped to the engine, connection and full model ID. Names can change without invalidating a
+target. Removing a selection invalidates it. When only the exact upstream ID is known,
+`pi/kor@/org/family/model` works only if one selected connection matches. Prefer the returned
+target when delegating. `send_agent_prompt` keeps the recipient’s current model.
+
 The server's provider keys never cross the wire. Clients advertising `provider_snapshot_references`
 receive directory-to-hash announcements; an unknown hash uses the existing snapshot request.
 The manager detaches each fresh result once and publishes its content identity with the entry;

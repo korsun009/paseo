@@ -22,6 +22,7 @@ import { ICON_SIZE, type Theme } from "@/styles/theme";
 import { useHostRuntimeClient } from "@/runtime/host-runtime";
 import { ModelIcon, ModelConnectionForm } from "./model-connection-form";
 import {
+  CatalogUnsupported,
   ConnectionFailure,
   callConnections,
   protocols,
@@ -105,7 +106,7 @@ export function AddProviderSheet({
   }, [busy, endSession, onClose]);
 
   const run = useCallback(
-    async (...command: Command) => {
+    async (...command: Command): Promise<Connection | undefined> => {
       if (!client || busy) return;
       const token = ++generation.current;
       setBusy(true);
@@ -113,6 +114,7 @@ export function AddProviderSheet({
       try {
         const items = await callConnections(client, ...command);
         if (token !== generation.current) return;
+        if (command[0] === "preview") return items[0];
         setConnections(items);
         setUnavailable(false);
         if (command[0] !== "list") {
@@ -123,10 +125,13 @@ export function AddProviderSheet({
           }
         }
       } catch (error) {
-        if (token === generation.current)
-          setFailure(
-            error instanceof ConnectionFailure ? error.message : t("modelConnections.failed"),
-          );
+        if (token === generation.current) {
+          if (error instanceof CatalogUnsupported) setFailure(t("modelConnections.upgrade"));
+          else
+            setFailure(
+              error instanceof ConnectionFailure ? error.message : t("modelConnections.failed"),
+            );
+        }
       } finally {
         setBusy(false);
       }
@@ -345,7 +350,7 @@ function ModelRow({
       label={item.label}
       hint={item.error || `${protocols[item.api]} · ${item.baseUrl}`}
       hintStatus={item.error ? "error" : undefined}
-      summary={String(item.count)}
+      summary={item.catalog ? `${item.count} / ${item.catalog.length}` : String(item.count)}
       disabled={busy}
       onPress={edit}
       control={control}

@@ -1,3 +1,4 @@
+import { listToolModels, resolveToolModel } from "./kor-model-targets.js";
 import type { ChangeRequestWatches } from "../change-request-watches/index.js";
 import { changeRequestStatusSchema } from "../../../services/change-request-source.js";
 import { registerPluginTools } from "./plugin-tools.js";
@@ -794,6 +795,12 @@ function createToolCatalog(
     return options.agentSubscriptions();
   }
   /** Settings apply to a running session, so a stored agent is resumed first, as the app does. */
+  function resolveAgentModel(agentId: string, model?: string | null) {
+    if (!model) return model;
+    const provider = agentManager.getAgent(agentId)?.provider;
+    return resolveToolModel(provider ?? "", model);
+  }
+
   async function loadAgentForSettings(agentId: string): Promise<void> {
     // Reject first, like the app's settings path: a call that waits out a provider switch would
     // otherwise land on the replacement provider's session.
@@ -2148,7 +2155,7 @@ function createToolCatalog(
     {
       title: "Create agent",
       description:
-        "Create an agent. Agent-scoped creation defaults to your workspace, attaches it as your subagent, and creates a durable subscription so you hear when it settles (idle with no active work or PR watches), errors, needs input, or closes while active. Pass detached=true to create an independent agent with no parent link or archive cascade (defaults subscribe to false). Top-level creation without workspaceId creates a new local workspace. Requires provider/model (for example codex/gpt-5.4) and an initial prompt. For a different provider, set settings.modeId from inspect_provider; omission is accepted for targets with no modes and for unattended execution supported by the target. Do not guess; call list_providers and list_models first if uncertain.",
+        "Create an agent. Agent-scoped creation defaults to your workspace, attaches it as your subagent, and creates a durable subscription so you hear when it settles (idle with no active work or PR watches), errors, needs input, or closes while active. Pass detached=true to create an independent agent with no parent link or archive cascade (defaults subscribe to false). Top-level creation without workspaceId creates a new local workspace. Requires provider/model (for example codex/gpt-5.4) and an initial prompt. For a different provider, set settings.modeId from inspect_provider; omission is accepted for targets with no modes and for unattended execution supported by the target. Copy target from list_models to select a connected model. Use a new chat for Codex connection changes.",
       inputSchema: createAgentInputSchema,
       outputSchema: {
         agentId: z.string(),
@@ -2170,7 +2177,10 @@ function createToolCatalog(
       const detached = resolvedArgs.detached;
       const subscribe =
         resolvedArgs.kind === "agent-scoped" ? (parsedArgs.subscribe ?? !detached) : false;
-      const selectedProvider = resolveRequiredProviderModel(parsedArgs.provider).provider;
+      const { provider: selectedProvider, model } = resolveRequiredProviderModel(
+        parsedArgs.provider,
+      );
+      const selectedModel = model ? resolveToolModel(selectedProvider, model) : undefined;
       const createConfig = resolveCreateAgentConfig(selectedProvider, settings.systemPrompt);
       callerPolicy.assertMutableLabels(parsedArgs.labels);
       const { snapshot } = await createAgentCommand(
@@ -2190,7 +2200,7 @@ function createToolCatalog(
         },
         {
           kind: "mcp",
-          provider: parsedArgs.provider,
+          provider: selectedProvider + "/" + selectedModel,
           title: parsedArgs.title,
           initialPrompt: parsedArgs.initialPrompt,
           config: createConfig,
@@ -2524,8 +2534,8 @@ function createToolCatalog(
       title: "Send agent prompt",
       description:
         scope === "agent"
-          ? "Send a message to another agent. The response returns at once without changing your subscriptions and reports `subscribed: true | false`. Its guidance says whether the message steers the running turn, waits for it to end, or interrupts it, and whether you will be notified automatically (call subscribe_agent if you are not subscribed and want lifecycle updates). By default activeTurnBehavior is steer (or queue if the provider cannot steer); pass queue to wait for turn end. The recipient reads your messages in the order you sent them. Paseo supplies caller identity."
-          : "Send a prompt to an agent. With activeTurnBehavior queue, ordinary prompts wait for a running turn to end. Some provider commands can run alongside an active turn. The default is interrupt.",
+          ? "Send a message using the recipient's current model. The response returns at once without changing your subscriptions and reports `subscribed: true | false`. Its guidance says whether the message steers the running turn, waits for it to end, or interrupts it, and whether you will be notified automatically (call subscribe_agent if you are not subscribed and want lifecycle updates). By default activeTurnBehavior is steer (or queue if the provider cannot steer); pass queue to wait for turn end. The recipient reads your messages in the order you sent them. Paseo supplies caller identity."
+          : "Send a prompt using the recipient's current model. With activeTurnBehavior queue, ordinary prompts wait for a running turn to end. Some provider commands can run alongside an active turn. The default is interrupt.",
       inputSchema: sendAgentPromptInputSchema,
       outputSchema: {
         success: z.boolean(),
@@ -3159,11 +3169,12 @@ function createToolCatalog(
       if (hasRuntimeSettings) {
         await loadAgentForSettings(agentId);
       }
+      const model = resolveAgentModel(agentId, settings?.model);
       if (settings?.modeId !== undefined) {
         await agentManager.setAgentMode(agentId, settings.modeId);
       }
-      if (settings?.model !== undefined) {
-        await agentManager.setAgentModel(agentId, settings.model);
+      if (model !== undefined) {
+        await agentManager.setAgentModel(agentId, model);
       }
       if (settings?.thinkingOptionId !== undefined) {
         await agentManager.setAgentThinkingOption(agentId, settings.thinkingOptionId);
@@ -4068,16 +4079,24 @@ function createToolCatalog(
     "list_models",
     {
       title: "List models",
-      description: "List models for an agent provider.",
+      description:
+        "Search models by ID, name or connection. Copy target into create_agent.provider. Returns 20 by default. Pass nextOffset as offset for more.",
       inputSchema: {
         provider: AgentProviderEnum,
+        query: z.string().trim().max(512).optional(),
+        limit: z.number().int().min(1).max(50).optional(),
+        offset: z.number().int().nonnegative().optional(),
       },
       outputSchema: {
         provider: z.string(),
-        models: z.array(AgentModelSchema),
+        models: z.array(
+          AgentModelSchema.extend({ target: z.string(), source: z.string().optional() }),
+        ),
+        total: z.number(),
+        nextOffset: z.number().optional(),
       },
     },
-    async ({ provider }) => {
+    async ({ provider, ...search }) => {
       const models = await providerSnapshotManager.listModels({
         provider,
         cwd: resolveCallerAgent()?.cwd,
@@ -4085,10 +4104,7 @@ function createToolCatalog(
       });
       return {
         content: [],
-        structuredContent: ensureValidJson({
-          provider,
-          models,
-        }),
+        structuredContent: ensureValidJson(listToolModels(provider, models, search)),
       };
     },
   );
@@ -4150,8 +4166,7 @@ function createToolCatalog(
     "inspect_provider",
     {
       title: "Inspect provider",
-      description:
-        "Inspect compact provider capabilities for orchestration, including modes and draft feature settings. Use list_models for the full model list.",
+      description: "Inspect provider modes and draft features. Use list_models to search models.",
       inputSchema: inspectProviderInputSchema,
       outputSchema: {
         provider: AgentProviderEnum,
@@ -4183,7 +4198,10 @@ function createToolCatalog(
       if (entry.status !== "ready") {
         throw new PaseoToolInputError(entry.error ?? `Provider '${providerId}' is unavailable`);
       }
-      const selectedModel = settings?.model ?? resolvedProviderModel.model;
+      const requestedModel = settings?.model ?? resolvedProviderModel.model;
+      const selectedModel = requestedModel
+        ? resolveToolModel(providerId, requestedModel)
+        : requestedModel;
       const { controls, options: effectiveOptions } = await agentManager.listDraftControls({
         provider: providerId,
         cwd: resolvedCwd,

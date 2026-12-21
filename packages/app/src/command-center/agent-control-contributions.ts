@@ -203,7 +203,7 @@ function buildModelSublistContribution(
         group: "models",
         groupRank: 0,
         rank,
-        keywords: [modelId],
+        keywords: [model.connection?.path ?? modelId],
         visibility: "always",
         run: () => {
           if (!isSelected) return source.models.select(agentProvider, modelId);

@@ -3,11 +3,12 @@ import Route from "lucide-react-native/icons/route";
 import { useState, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { withUnistyles } from "react-native-unistyles";
-import { SettingsCard, SettingsRow, SettingsSelect } from "@/components/settings";
+import { SettingsCard, SettingsRow, SettingsSelect, SettingsSwitch } from "@/components/settings";
 import { Button } from "@/components/ui/button";
 import { Field, FormTextInput } from "@/components/ui/form-field";
 import { ICON_SIZE, type Theme } from "@/styles/theme";
 import { confirmDialog } from "@/utils/confirm-dialog";
+import { ModelConnectionCatalog } from "./model-connection-catalog";
 import {
   brands,
   protocols,
@@ -43,7 +44,7 @@ export function ModelConnectionForm({
 }: {
   entry: Connection | string;
   busy: boolean;
-  run: (...command: Command) => void;
+  run: (...command: Command) => Promise<Connection | undefined>;
   error: string | null;
 }) {
   const { t } = useTranslation();
@@ -59,14 +60,34 @@ export function ModelConnectionForm({
     (next: Kind) => setDraft((current) => selectKind(current, next)),
     [],
   );
-  const changeApi = useCallback((api: Connection["api"]) => update({ api }), [update]);
+  const changeApi = useCallback(
+    (api: Connection["api"]) => update({ api, catalog: undefined }),
+    [update],
+  );
+  const selectionNeedsPreview = !draft.manual && draft.selectedIds !== undefined && !draft.catalog;
   const save = useCallback(() => {
     if (input) run("save", input);
   }, [input, run]);
+  const preview = useCallback(async () => {
+    if (!input) return;
+    const result = await run("preview", input);
+    if (result?.catalog) update({ catalog: result.catalog });
+  }, [input, run, update]);
+  const changeManual = useCallback((manual: boolean) => update({ manual }), [update]);
+  const selectModels = useCallback(
+    (selectedIds: string[] | undefined) => update({ selectedIds }),
+    [update],
+  );
   const changeModels = useCallback((models: string) => update({ models }), [update]);
   const changeLabel = useCallback((label: string) => update({ label }), [update]);
-  const changeBaseUrl = useCallback((value: string) => update({ baseUrl: value }), [update]);
-  const changeApiKey = useCallback((apiKey: string) => update({ apiKey }), [update]);
+  const changeBaseUrl = useCallback(
+    (value: string) => update({ baseUrl: value, catalog: undefined }),
+    [update],
+  );
+  const changeApiKey = useCallback(
+    (apiKey: string) => update({ apiKey, catalog: undefined }),
+    [update],
+  );
   const keepKey = original?.baseUrl === baseUrl.trim() && original.kind === kind;
   const remove = useCallback(async () => {
     if (!original) return;
@@ -149,26 +170,71 @@ export function ModelConnectionForm({
           editable={!busy}
         />
       </Field>
-      <Field
-        label={t("modelConnections.models")}
-        hint={t("modelConnections.discovery")}
-        error={error}
-      >
-        <FormTextInput
-          testID="model-ids"
-          accessibilityLabel={t("modelConnections.models")}
-          initialValue={draft.models}
-          resetKey={kind}
-          multiline
-          numberOfLines={2}
-          autoCapitalize="none"
-          autoCorrect={false}
-          monospace
-          onChangeText={changeModels}
-          editable={!busy}
+      <SettingsCard>
+        <SettingsSwitch
+          label={t("modelConnections.manual")}
+          value={draft.manual}
+          onValueChange={changeManual}
+          disabled={busy}
         />
-      </Field>
-      <Button testID="model-save" disabled={!input || busy} onPress={save}>
+      </SettingsCard>
+      {draft.manual ? (
+        <Field
+          label={t("modelConnections.models")}
+          hint={t("modelConnections.manualHint")}
+          error={error}
+        >
+          <FormTextInput
+            testID="model-ids"
+            accessibilityLabel={t("modelConnections.models")}
+            initialValue={draft.models}
+            resetKey={kind}
+            multiline
+            numberOfLines={2}
+            autoCapitalize="none"
+            autoCorrect={false}
+            monospace
+            onChangeText={changeModels}
+            editable={!busy}
+          />
+        </Field>
+      ) : (
+        <>
+          <Field
+            label={t("settings.providers.models.title")}
+            error={error}
+            hint={
+              !draft.catalog
+                ? t(
+                    selectionNeedsPreview
+                      ? "modelConnections.verify"
+                      : "modelConnections.discovery",
+                  )
+                : undefined
+            }
+          >
+            <Button
+              testID="model-preview"
+              variant="outline"
+              onPress={preview}
+              disabled={!input || busy}
+            >
+              {draft.catalog
+                ? t("settings.providers.diagnostic.refresh")
+                : t("modelConnections.preview")}
+            </Button>
+          </Field>
+          {draft.catalog ? (
+            <ModelConnectionCatalog
+              catalog={draft.catalog}
+              selectedIds={draft.selectedIds}
+              onChange={selectModels}
+              busy={busy}
+            />
+          ) : null}
+        </>
+      )}
+      <Button testID="model-save" disabled={!input || busy || selectionNeedsPreview} onPress={save}>
         {t("common.actions.save")}
       </Button>
       {original ? (

@@ -1,3 +1,5 @@
+import { modelConnectionActions } from "./model-connections.js";
+export type { ModelConnectionUsage, ModelConnectionSummary } from "./model-connections.js";
 import { CLIENT_CAPS } from "@getpaseo/protocol/client-capabilities";
 import { workspaceLabelKey } from "@getpaseo/protocol/workspace-labels";
 export type { TerminalReplayEvent, TerminalStreamEvent } from "./terminal-stream-router.js";
@@ -709,7 +711,7 @@ export interface PaseoProviderWaitOptions extends PaseoProviderListOptions {
   timeoutMs?: number;
 }
 
-export interface PaseoProviderActions {
+export interface PaseoProviderActions extends ReturnType<typeof modelConnectionActions> {
   listModels(
     provider: PaseoAgentProvider,
     options?: PaseoProviderListOptions,
@@ -1112,6 +1114,7 @@ export function createPaseoApi(
         ),
     },
     providers: {
+      ...modelConnectionActions(daemonClient),
       listModels: (provider, options) => daemonClient.listProviderModels(provider, options),
       listModes: (provider, options) => daemonClient.listProviderModes(provider, options),
       listFeatures: ({ provider: providerModel, ...draftConfig }, options) => {
